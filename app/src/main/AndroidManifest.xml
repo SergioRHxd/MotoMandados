@@ -11,18 +11,18 @@
         android:theme="@style/Theme.MotoMandados">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".ui.activity.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".AdminActivity" android:exported="false" />
+        <activity android:name=".ui.activity.AdminActivity" android:exported="false" />
         <activity
-            android:name=".NuevoPedidoActivity"
+            android:name=".ui.activity.NuevoPedidoActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".RepartidorActivity" android:exported="false" />
+        <activity android:name=".ui.activity.RepartidorActivity" android:exported="false" />
     </application>
 </manifest>

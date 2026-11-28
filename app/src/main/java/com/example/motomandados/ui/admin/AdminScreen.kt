@@ -35,9 +35,10 @@ import com.example.motomandados.ui.common.AppViewModelFactory
 import com.example.motomandados.ui.common.Pildora
 import com.example.motomandados.ui.common.PildoraEstado
 import com.example.motomandados.ui.common.TarjetaPedido
-import com.example.motomandados.ui.theme.Alerta
-import com.example.motomandados.ui.theme.Navy900
-import com.example.motomandados.ui.theme.Teal
+import com.example.motomandados.ui.theme.Blanco
+import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.Rojo
+import com.example.motomandados.ui.theme.Verde
 
 @Composable
 fun AdminScreen(
@@ -53,8 +54,8 @@ fun AdminScreen(
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val sinAsignar = lista.count { it.estado == EstadoPedido.SIN_ASIGNAR }
             val enCamino = lista.count { it.estado == EstadoPedido.EN_CAMINO }
-            Pildora("$sinAsignar sin asignar", Alerta, Navy900)
-            Pildora("$enCamino en camino", Teal, Navy900)
+            Pildora("$sinAsignar sin asignar", Rojo, Blanco)
+            Pildora("$enCamino en camino", Verde, Cafe)
         }
         Spacer(Modifier.height(14.dp))
         Button(onClick = onNuevoPedido, modifier = Modifier.fillMaxWidth().height(48.dp)) {

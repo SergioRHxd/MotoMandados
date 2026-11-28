@@ -19,20 +19,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.motomandados.data.model.EstadoPedido
-import com.example.motomandados.ui.theme.Alerta
-import com.example.motomandados.ui.theme.Navy900
-import com.example.motomandados.ui.theme.Slate
-import com.example.motomandados.ui.theme.Teal
-import com.example.motomandados.ui.theme.TextoClaro
-import com.example.motomandados.ui.theme.TextoSuave
+import com.example.motomandados.ui.theme.Amarillo
+import com.example.motomandados.ui.theme.Blanco
+import com.example.motomandados.ui.theme.Borde
+import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.CafeSuave
+import com.example.motomandados.ui.theme.GrisCalido
+import com.example.motomandados.ui.theme.Rojo
+import com.example.motomandados.ui.theme.Verde
 
 @Composable
-fun Pildora(texto: String, fondo: Color, colorTexto: Color, borde: Color? = null) {
+fun Pildora(texto: String, fondo: Color, colorTexto: Color) {
     Surface(
         color = fondo,
         contentColor = colorTexto,
-        shape = RoundedCornerShape(20.dp),
-        border = borde?.let { BorderStroke(1.dp, it) }
+        shape = RoundedCornerShape(20.dp)
     ) {
         Text(
             text = texto,
@@ -47,10 +48,10 @@ fun Pildora(texto: String, fondo: Color, colorTexto: Color, borde: Color? = null
 fun PildoraEstado(estado: EstadoPedido, repartidor: String? = null) {
     val texto = listOfNotNull(estado.etiqueta, repartidor).joinToString(" · ").uppercase()
     when (estado) {
-        EstadoPedido.SIN_ASIGNAR -> Pildora(texto, Alerta, Navy900)
-        EstadoPedido.ASIGNADO -> Pildora(texto, Slate, TextoClaro)
-        EstadoPedido.EN_CAMINO -> Pildora(texto, Teal, Navy900)
-        EstadoPedido.ENTREGADO -> Pildora(texto, Color.Transparent, TextoSuave, Slate)
+        EstadoPedido.SIN_ASIGNAR -> Pildora(texto, Rojo, Blanco)
+        EstadoPedido.ASIGNADO -> Pildora(texto, Amarillo, Cafe)
+        EstadoPedido.EN_CAMINO -> Pildora(texto, Verde, Cafe)
+        EstadoPedido.ENTREGADO -> Pildora(texto, GrisCalido, CafeSuave)
     }
 }
 
@@ -60,7 +61,7 @@ fun TarjetaPedido(padding: Dp, content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        border = BorderStroke(1.dp, Slate)
+        border = BorderStroke(1.dp, Borde)
     ) {
         Column(Modifier.padding(padding), content = content)
     }
