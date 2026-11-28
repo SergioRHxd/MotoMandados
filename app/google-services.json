@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "14509261405",
+    "project_id": "motomandados-17ec9",
+    "storage_bucket": "motomandados-17ec9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:14509261405:android:aa6748331039bd557983b4",
+        "android_client_info": {
+          "package_name": "com.example.motomandados"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSHH3J9gD4u3GR1Pw_tP_l8dSwWrZ9xtU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
