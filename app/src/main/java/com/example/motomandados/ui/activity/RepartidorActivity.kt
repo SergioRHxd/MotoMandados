@@ -11,7 +11,7 @@ class RepartidorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setPantalla {
-            ConCerrarSesion(onSalir = { cerrarSesion() }) { RepartidorScreen() }
+            ConCerrarSesion("Tus pedidos", onSalir = { cerrarSesion() }) { RepartidorScreen() }
         }
     }
 }

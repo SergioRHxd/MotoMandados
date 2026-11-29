@@ -12,7 +12,7 @@ class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setPantalla {
-            ConCerrarSesion(onSalir = { cerrarSesion() }) {
+            ConCerrarSesion("Pedidos", onSalir = { cerrarSesion() }) {
                 AdminScreen(
                     onNuevoPedido = {
                         startActivity(Intent(this, NuevoPedidoActivity::class.java))
