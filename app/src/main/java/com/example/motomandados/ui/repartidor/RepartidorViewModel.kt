@@ -6,28 +6,32 @@ import com.example.motomandados.data.model.EstadoPedido
 import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.repository.PedidoRepository
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
-data class RepartidorUiState(val cargando: Boolean = true, val pedido: Pedido? = null)
+data class RepartidorUiState(
+    val cargando: Boolean = true,
+    val pedidos: List<Pedido> = emptyList(),
+    val error: Boolean = false
+)
 
-class RepartidorViewModel(private val repository: PedidoRepository) : ViewModel() {
-    // Fijo hasta que exista inicio de sesión
-    private val miNombre = "Chuy"
-
-    val uiState = repository.pedidos
+class RepartidorViewModel(
+    private val repository: PedidoRepository,
+    uid: String
+) : ViewModel() {
+    // En camino primero; después, el más antiguo
+    val uiState = repository.deRepartidor(uid)
         .map { lista ->
             RepartidorUiState(
                 cargando = false,
-                pedido = lista.firstOrNull {
-                    it.repartidor == miNombre && it.estado != EstadoPedido.ENTREGADO
-                }
+                pedidos = lista
+                    .filter { it.estado != EstadoPedido.ENTREGADO }
+                    .sortedWith(compareBy({ it.estado != EstadoPedido.EN_CAMINO }, { it.creadoEn }))
             )
         }
+        .catch { emit(RepartidorUiState(cargando = false, error = true)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RepartidorUiState())
 
-    fun avanzar(pedido: Pedido) {
-        viewModelScope.launch { repository.avanzar(pedido) }
-    }
+    fun avanzar(pedido: Pedido) = repository.avanzar(pedido)
 }

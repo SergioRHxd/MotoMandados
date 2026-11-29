@@ -38,15 +38,17 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text("Tu pedido actual", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Tus pedidos", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
 
-        val pedido = state.pedido
-        if (pedido != null) {
+        state.pedidos.forEach { pedido ->
             DetallePedido(pedido, onAvanzar = { viewModel.avanzar(pedido) })
-        } else if (!state.cargando) {
+            Spacer(Modifier.height(12.dp))
+        }
+        if (!state.cargando && state.pedidos.isEmpty()) {
             Text(
-                "Sin pedidos asignados por ahora.",
+                if (state.error) "No se pudieron cargar los pedidos."
+                else "Sin pedidos asignados por ahora.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 40.dp)
             )

@@ -1,8 +1,5 @@
 package com.example.motomandados.data.model
 
-import androidx.room.Entity
-import androidx.room.PrimaryKey
-
 enum class EstadoPedido(val etiqueta: String) {
     SIN_ASIGNAR("sin asignar"),
     ASIGNADO("asignado"),
@@ -24,16 +21,17 @@ enum class TipoPedido(val etiqueta: String) {
     PAGO_SERVICIO("Pago de servicio")
 }
 
-val REPARTIDORES = listOf("Chuy", "Beto", "Lalo")
+data class Repartidor(val id: String, val nombre: String)
 
-@Entity(tableName = "pedidos")
 data class Pedido(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val id: String = "",
     val tipo: TipoPedido,
     val cliente: String,
     val direccion: String,
     val telefono: String,
     val detalle: String,
     val estado: EstadoPedido = EstadoPedido.SIN_ASIGNAR,
-    val repartidor: String? = null
+    val repartidorId: String? = null,
+    val repartidorNombre: String? = null,
+    val creadoEn: Long = 0
 )

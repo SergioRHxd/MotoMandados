@@ -15,6 +15,7 @@ class SesionRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     val haySesion: Boolean get() = auth.currentUser != null
+    val uid: String? get() = auth.currentUser?.uid
 
     // El usuario se guarda en Auth como correo interno
     suspend fun entrar(usuario: String, contrasena: String): Sesion {

@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.motomandados.data.model.EstadoPedido
 import com.example.motomandados.data.model.Pedido
-import com.example.motomandados.data.model.REPARTIDORES
+import com.example.motomandados.data.model.Repartidor
 import com.example.motomandados.ui.common.AppViewModelFactory
 import com.example.motomandados.ui.common.Pildora
 import com.example.motomandados.ui.common.PildoraEstado
@@ -45,9 +45,9 @@ fun AdminScreen(
     onNuevoPedido: () -> Unit,
     viewModel: AdminViewModel = viewModel(factory = AppViewModelFactory)
 ) {
-    val pedidos by viewModel.pedidos.collectAsStateWithLifecycle()
-    var pedidoAAsignar by rememberSaveable { mutableStateOf<Int?>(null) }
-    val lista = pedidos.orEmpty()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var pedidoAAsignar by rememberSaveable { mutableStateOf<String?>(null) }
+    val lista = state.pedidos
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 16.dp)) {
         Text("Pedidos activos", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -62,9 +62,10 @@ fun AdminScreen(
             Text("+ Nuevo pedido")
         }
 
-        if (pedidos?.isEmpty() == true) {
+        if (!state.cargando && lista.isEmpty()) {
             Text(
-                "No hay pedidos activos por ahora.",
+                if (state.error) "No se pudieron cargar los pedidos."
+                else "No hay pedidos activos por ahora.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 40.dp)
             )
@@ -82,6 +83,7 @@ fun AdminScreen(
 
     pedidoAAsignar?.let { id ->
         DialogoAsignar(
+            repartidores = state.repartidores,
             onElegir = { repartidor ->
                 viewModel.asignar(id, repartidor)
                 pedidoAAsignar = null
@@ -101,7 +103,7 @@ private fun ItemPedido(pedido: Pedido, onAsignar: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            PildoraEstado(pedido.estado, pedido.repartidor)
+            PildoraEstado(pedido.estado, pedido.repartidorNombre)
         }
         Text(pedido.cliente, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp))
         Text(
@@ -109,7 +111,7 @@ private fun ItemPedido(pedido: Pedido, onAsignar: () -> Unit) {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (pedido.repartidor == null) {
+        if (pedido.repartidorId == null) {
             TextButton(onClick = onAsignar, contentPadding = PaddingValues(0.dp)) {
                 Text("Asignar repartidor →")
             }
@@ -118,15 +120,23 @@ private fun ItemPedido(pedido: Pedido, onAsignar: () -> Unit) {
 }
 
 @Composable
-private fun DialogoAsignar(onElegir: (String) -> Unit, onCerrar: () -> Unit) {
+private fun DialogoAsignar(
+    repartidores: List<Repartidor>,
+    onElegir: (Repartidor) -> Unit,
+    onCerrar: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onCerrar,
         title = { Text("Asignar a") },
         text = {
             Column {
-                REPARTIDORES.forEach { nombre ->
-                    TextButton(onClick = { onElegir(nombre) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(nombre, fontSize = 16.sp)
+                if (repartidores.isEmpty()) Text("No hay repartidores activos.")
+                repartidores.forEach { repartidor ->
+                    TextButton(
+                        onClick = { onElegir(repartidor) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(repartidor.nombre, fontSize = 16.sp)
                     }
                 }
             }

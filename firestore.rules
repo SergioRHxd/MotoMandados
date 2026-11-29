@@ -1,10 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Fase 1: cada quien lee únicamente su propia cuenta
+    function perfil() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+    function es(rol) {
+      return request.auth != null && perfil().activo == true && perfil().rol == rol;
+    }
+    function avance(de, a, marca) {
+      return resource.data.estado == de
+        && request.resource.data.estado == a
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', marca]);
+    }
+
     match /usuarios/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
+      allow read: if es('ADMIN');
       allow write: if false;
+    }
+
+    match /pedidos/{id} {
+      allow read: if es('ADMIN')
+        || (es('REPARTIDOR') && resource.data.repartidorId == request.auth.uid);
+      allow create, update: if es('ADMIN');
+      allow update: if es('REPARTIDOR')
+        && resource.data.repartidorId == request.auth.uid
+        && (avance('ASIGNADO', 'EN_CAMINO', 'enCaminoEn')
+          || avance('EN_CAMINO', 'ENTREGADO', 'entregadoEn'));
     }
   }
 }
