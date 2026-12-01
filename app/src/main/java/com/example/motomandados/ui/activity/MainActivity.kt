@@ -10,7 +10,7 @@ import com.example.motomandados.ui.common.setPantalla
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setPantalla {
+        setPantalla(bordeABorde = true) {
             LoginScreen(onSesion = { sesion ->
                 val destino = when (sesion.rol) {
                     Rol.ADMIN -> AdminActivity::class.java
