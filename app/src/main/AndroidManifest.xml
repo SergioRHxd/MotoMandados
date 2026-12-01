@@ -25,5 +25,9 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.activity.RepartidorActivity" android:exported="false" />
+        <activity
+            android:name=".ui.activity.RepartidoresActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

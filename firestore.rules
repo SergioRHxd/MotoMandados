@@ -16,7 +16,14 @@ service cloud.firestore {
     match /usuarios/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if es('ADMIN');
-      allow write: if false;
+      // El admin solo crea repartidores y les cambia el acceso
+      allow create: if es('ADMIN')
+        && request.resource.data.rol == 'REPARTIDOR'
+        && request.resource.data.keys().hasOnly(['nombre', 'usuario', 'rol', 'activo']);
+      allow update: if es('ADMIN')
+        && resource.data.rol == 'REPARTIDOR'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo']);
+      allow delete: if false;
     }
 
     match /pedidos/{id} {

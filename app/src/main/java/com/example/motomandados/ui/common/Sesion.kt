@@ -30,13 +30,19 @@ fun ComponentActivity.cerrarSesion() {
 
 // Encabezado con título y salida
 @Composable
-fun ConCerrarSesion(titulo: String, onSalir: () -> Unit, content: @Composable () -> Unit) {
+fun ConCerrarSesion(
+    titulo: String,
+    onSalir: () -> Unit,
+    accion: @Composable () -> Unit = {},
+    content: @Composable () -> Unit
+) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(titulo, fontSize = 24.sp, modifier = Modifier.weight(1f))
+            accion()
             TextButton(
                 onClick = onSalir,
                 colors = ButtonDefaults.textButtonColors(contentColor = CafeSuave)
