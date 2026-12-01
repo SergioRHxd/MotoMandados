@@ -1,5 +1,7 @@
 package com.example.motomandados.ui.common
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -32,12 +34,12 @@ import com.example.motomandados.ui.theme.GrisCalido
 import com.example.motomandados.ui.theme.Rojo
 import com.example.motomandados.ui.theme.Verde
 
-// Punto de color y nombre del estado
+// Etiqueta tenue con punto de color
 @Composable
 fun EstadoPunto(estado: EstadoPedido, repartidor: String? = null) {
     val color by animateColorAsState(
         targetValue = when (estado) {
-            EstadoPedido.SIN_ASIGNAR -> Rojo
+            EstadoPedido.SIN_ASIGNAR, EstadoPedido.CANCELADO -> Rojo
             EstadoPedido.ASIGNADO -> Amarillo
             EstadoPedido.EN_CAMINO -> Verde
             EstadoPedido.ENTREGADO -> GrisCalido
@@ -45,11 +47,15 @@ fun EstadoPunto(estado: EstadoPedido, repartidor: String? = null) {
         animationSpec = tween(400),
         label = "estado"
     )
+    val alfa = if (color == Rojo) 0.07f else 0.35f
     Row(
+        modifier = Modifier
+            .background(color.copy(alpha = alfa), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Box(Modifier.size(9.dp).background(color, CircleShape))
+        Box(Modifier.size(7.dp).background(color, CircleShape))
         val texto = listOfNotNull(
             estado.etiqueta.replaceFirstChar { it.uppercase() },
             repartidor
@@ -59,14 +65,26 @@ fun EstadoPunto(estado: EstadoPedido, repartidor: String? = null) {
 }
 
 @Composable
-fun TarjetaPedido(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun TarjetaPedido(
+    modifier: Modifier = Modifier,
+    seleccionada: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val forma = RoundedCornerShape(14.dp)
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Blanco)
+        shape = forma,
+        colors = CardDefaults.cardColors(containerColor = Blanco),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = if (seleccionada) BorderStroke(1.5.dp, Rojo) else null
     ) {
         Column(
-            Modifier.animateContentSize().padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .animateContentSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             content = content
         )
     }

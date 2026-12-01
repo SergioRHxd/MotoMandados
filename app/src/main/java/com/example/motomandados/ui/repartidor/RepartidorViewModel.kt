@@ -26,7 +26,9 @@ class RepartidorViewModel(
             RepartidorUiState(
                 cargando = false,
                 pedidos = lista
-                    .filter { it.estado != EstadoPedido.ENTREGADO }
+                    .filter {
+                        it.estado != EstadoPedido.ENTREGADO && it.estado != EstadoPedido.CANCELADO
+                    }
                     .sortedWith(compareBy({ it.estado != EstadoPedido.EN_CAMINO }, { it.creadoEn }))
             )
         }

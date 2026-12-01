@@ -16,6 +16,12 @@ class AdminActivity : ComponentActivity() {
                 AdminScreen(
                     onNuevoPedido = {
                         startActivity(Intent(this, NuevoPedidoActivity::class.java))
+                    },
+                    onEditar = { id ->
+                        startActivity(
+                            Intent(this, NuevoPedidoActivity::class.java)
+                                .putExtra(NuevoPedidoActivity.PEDIDO_ID, id)
+                        )
                     }
                 )
             }

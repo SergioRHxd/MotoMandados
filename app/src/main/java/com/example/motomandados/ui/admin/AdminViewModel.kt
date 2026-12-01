@@ -29,4 +29,6 @@ class AdminViewModel(private val repository: PedidoRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdminUiState())
 
     fun asignar(id: String, repartidor: Repartidor) = repository.asignar(id, repartidor)
+
+    fun cancelar(id: String, motivo: String) = repository.cancelar(id, motivo)
 }

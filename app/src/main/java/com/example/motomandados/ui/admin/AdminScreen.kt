@@ -1,5 +1,10 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,10 +59,13 @@ import com.example.motomandados.ui.theme.Verde
 @Composable
 fun AdminScreen(
     onNuevoPedido: () -> Unit,
+    onEditar: (String) -> Unit,
     viewModel: AdminViewModel = viewModel(factory = AppViewModelFactory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var seleccionado by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoAAsignar by rememberSaveable { mutableStateOf<String?>(null) }
+    var pedidoACancelar by rememberSaveable { mutableStateOf<String?>(null) }
     val lista = state.pedidos
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -95,11 +103,37 @@ fun AdminScreen(
             items(lista, key = { it.id }) { pedido ->
                 ItemPedido(
                     pedido,
-                    onAsignar = { pedidoAAsignar = pedido.id },
+                    seleccionado = seleccionado == pedido.id,
+                    onClick = { seleccionado = pedido.id },
                     modifier = Modifier.animateItem()
                 )
             }
         }
+    }
+
+    // Si el pedido deja de estar activo, el panel se cierra solo
+    lista.firstOrNull { it.id == seleccionado }?.let { pedido ->
+        PanelPedido(
+            pedido = pedido,
+            onAsignar = { pedidoAAsignar = pedido.id },
+            onEditar = {
+                seleccionado = null
+                onEditar(pedido.id)
+            },
+            onCancelar = { pedidoACancelar = pedido.id },
+            onCerrar = { seleccionado = null }
+        )
+    }
+
+    pedidoACancelar?.let { id ->
+        DialogoCancelar(
+            onConfirmar = { motivo ->
+                viewModel.cancelar(id, motivo)
+                pedidoACancelar = null
+                seleccionado = null
+            },
+            onCerrar = { pedidoACancelar = null }
+        )
     }
 
     pedidoAAsignar?.let { id ->
@@ -108,6 +142,7 @@ fun AdminScreen(
             onElegir = { repartidor ->
                 viewModel.asignar(id, repartidor)
                 pedidoAAsignar = null
+                seleccionado = null
             },
             onCerrar = { pedidoAAsignar = null }
         )
@@ -147,8 +182,13 @@ private fun Contador(
 }
 
 @Composable
-private fun ItemPedido(pedido: Pedido, onAsignar: () -> Unit, modifier: Modifier) {
-    TarjetaPedido(modifier) {
+private fun ItemPedido(
+    pedido: Pedido,
+    seleccionado: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier
+) {
+    TarjetaPedido(modifier, seleccionada = seleccionado, onClick = onClick) {
         val suave = MaterialTheme.colorScheme.onSurfaceVariant
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -160,13 +200,39 @@ private fun ItemPedido(pedido: Pedido, onAsignar: () -> Unit, modifier: Modifier
             EstadoPunto(pedido.estado, pedido.repartidorNombre)
         }
         Text(pedido.cliente, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Text(pedido.direccion, fontSize = 12.sp, color = suave)
-        if (pedido.repartidorId == null) {
-            TextButton(onClick = onAsignar, contentPadding = PaddingValues(0.dp)) {
-                Text("Asignar repartidor →")
-            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Outlined.Place, contentDescription = null, Modifier.size(14.dp), tint = suave)
+            Text(pedido.direccion, fontSize = 12.sp, color = suave)
         }
     }
+}
+
+@Composable
+private fun DialogoCancelar(onConfirmar: (String) -> Unit, onCerrar: () -> Unit) {
+    var motivo by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Cancelar pedido") },
+        text = {
+            OutlinedTextField(
+                value = motivo,
+                onValueChange = { motivo = it },
+                label = { Text("Motivo") }
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirmar(motivo.trim()) },
+                enabled = motivo.isNotBlank()
+            ) { Text("Cancelar pedido") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Volver") }
+        }
+    )
 }
 
 @Composable

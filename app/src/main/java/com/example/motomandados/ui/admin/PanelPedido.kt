@@ -1,0 +1,146 @@
+package com.example.motomandados.ui.admin
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.motomandados.data.model.Pedido
+import com.example.motomandados.ui.common.EstadoPunto
+import com.example.motomandados.ui.common.comoPesos
+import com.example.motomandados.ui.theme.Amarillo
+import com.example.motomandados.ui.theme.Blanco
+import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.Crema
+import com.example.motomandados.ui.theme.GrisCalido
+import com.example.motomandados.ui.theme.Rojo
+
+// Panel inferior con los datos y acciones de un pedido
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PanelPedido(
+    pedido: Pedido,
+    onAsignar: () -> Unit,
+    onEditar: () -> Unit,
+    onCancelar: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    ModalBottomSheet(
+        onDismissRequest = onCerrar,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Crema
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(pedido.tipo.etiqueta.uppercase(), fontSize = 11.sp, color = suave)
+                    Text(pedido.cliente, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                }
+                EstadoPunto(pedido.estado, pedido.repartidorNombre)
+            }
+            Spacer(Modifier.height(12.dp))
+            Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                    Dato(Icons.Outlined.Place, "Dirección", pedido.direccion)
+                    HorizontalDivider(color = GrisCalido)
+                    Dato(Icons.Outlined.Phone, "Teléfono", pedido.telefono.ifBlank { "Sin teléfono" })
+                    HorizontalDivider(color = GrisCalido)
+                    Dato(Icons.Outlined.ShoppingCart, "Pedido", pedido.detalle.ifBlank { "Sin detalle" })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Surface(color = Amarillo.copy(alpha = 0.45f), shape = RoundedCornerShape(14.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Cobrar en ${pedido.formaPago.etiqueta.lowercase()}",
+                            fontSize = 12.sp,
+                            color = suave
+                        )
+                        Text(
+                            "Compra ${pedido.costoCompra.comoPesos()} · " +
+                                "Envío ${pedido.costoEnvio.comoPesos()}",
+                            fontSize = 12.sp
+                        )
+                    }
+                    Text(pedido.total.comoPesos(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            val forma = RoundedCornerShape(10.dp)
+            Button(onClick = onAsignar, shape = forma, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Person, contentDescription = null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (pedido.repartidorId == null) "Asignar repartidor" else "Reasignar repartidor")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = onEditar,
+                    shape = forma,
+                    colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Editar") }
+                OutlinedButton(
+                    onClick = onCancelar,
+                    shape = forma,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Rojo),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Cancelar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dato(icono: ImageVector, etiqueta: String, valor: String) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icono, contentDescription = null, Modifier.size(18.dp), tint = suave)
+        Column {
+            Text(etiqueta, fontSize = 11.sp, color = suave)
+            Text(valor, fontSize = 14.sp)
+        }
+    }
+}

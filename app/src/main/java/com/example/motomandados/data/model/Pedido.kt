@@ -4,7 +4,8 @@ enum class EstadoPedido(val etiqueta: String) {
     SIN_ASIGNAR("sin asignar"),
     ASIGNADO("asignado"),
     EN_CAMINO("en camino"),
-    ENTREGADO("entregado");
+    ENTREGADO("entregado"),
+    CANCELADO("cancelado");
 
     fun siguiente(): EstadoPedido? = when (this) {
         ASIGNADO -> EN_CAMINO
@@ -21,6 +22,11 @@ enum class TipoPedido(val etiqueta: String) {
     PAGO_SERVICIO("Pago de servicio")
 }
 
+enum class FormaPago(val etiqueta: String) {
+    EFECTIVO("Efectivo"),
+    TRANSFERENCIA("Transferencia")
+}
+
 data class Repartidor(val id: String, val nombre: String)
 
 data class Pedido(
@@ -33,5 +39,11 @@ data class Pedido(
     val estado: EstadoPedido = EstadoPedido.SIN_ASIGNAR,
     val repartidorId: String? = null,
     val repartidorNombre: String? = null,
-    val creadoEn: Long = 0
-)
+    val creadoEn: Long = 0,
+    // Importes en centavos
+    val costoCompra: Long = 0,
+    val costoEnvio: Long = 0,
+    val formaPago: FormaPago = FormaPago.EFECTIVO
+) {
+    val total: Long get() = costoCompra + costoEnvio
+}

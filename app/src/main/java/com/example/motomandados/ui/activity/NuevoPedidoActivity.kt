@@ -8,6 +8,12 @@ import com.example.motomandados.ui.common.setPantalla
 class NuevoPedidoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setPantalla { NuevoPedidoScreen(onGuardado = { finish() }) }
+        // Con id se edita; sin id se crea
+        val pedidoId = intent.getStringExtra(PEDIDO_ID)
+        setPantalla { NuevoPedidoScreen(pedidoId = pedidoId, onCerrar = { finish() }) }
+    }
+
+    companion object {
+        const val PEDIDO_ID = "pedidoId"
     }
 }

@@ -111,6 +111,7 @@ private fun Avance(estado: EstadoPedido) {
         EstadoPedido.ASIGNADO -> 1
         EstadoPedido.EN_CAMINO -> 2
         EstadoPedido.ENTREGADO -> 3
+        EstadoPedido.CANCELADO -> 0
     }
     val activo = if (estado == EstadoPedido.ASIGNADO) Amarillo else Verde
 

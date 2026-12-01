@@ -50,5 +50,6 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material:material-icons-core")
 
 }

@@ -1,6 +1,7 @@
 package com.example.motomandados.data.repository
 
 import com.example.motomandados.data.model.EstadoPedido
+import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.model.Repartidor
 import com.example.motomandados.data.model.TipoPedido
@@ -12,6 +13,7 @@ import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
 
 // Las escrituras no se esperan: sin conexión quedan en cola y se envían después
 class PedidoRepository(
@@ -41,14 +43,11 @@ class PedidoRepository(
         else Repartidor(doc.id, doc.getString("nombre").orEmpty())
     }
 
+    suspend fun obtener(id: String): Pedido? = pedidos.document(id).get().await().aPedido()
+
     fun agregar(pedido: Pedido) {
         pedidos.add(
-            mapOf(
-                "tipo" to pedido.tipo.name,
-                "cliente" to pedido.cliente,
-                "direccion" to pedido.direccion,
-                "telefono" to pedido.telefono,
-                "detalle" to pedido.detalle,
+            datos(pedido) + mapOf(
                 "estado" to EstadoPedido.SIN_ASIGNAR.name,
                 "repartidorId" to null,
                 "repartidorNombre" to null,
@@ -56,6 +55,32 @@ class PedidoRepository(
             )
         ).vigilar()
     }
+
+    // Solo cambia los datos capturados; conserva estado y repartidor
+    fun editar(pedido: Pedido) {
+        pedidos.document(pedido.id).update(datos(pedido)).vigilar()
+    }
+
+    fun cancelar(id: String, motivo: String) {
+        pedidos.document(id).update(
+            mapOf(
+                "estado" to EstadoPedido.CANCELADO.name,
+                "motivoCancelacion" to motivo,
+                "canceladoEn" to FieldValue.serverTimestamp()
+            )
+        ).vigilar()
+    }
+
+    private fun datos(pedido: Pedido): Map<String, Any?> = mapOf(
+        "tipo" to pedido.tipo.name,
+        "cliente" to pedido.cliente,
+        "direccion" to pedido.direccion,
+        "telefono" to pedido.telefono,
+        "detalle" to pedido.detalle,
+        "costoCompra" to pedido.costoCompra,
+        "costoEnvio" to pedido.costoEnvio,
+        "formaPago" to pedido.formaPago.name
+    )
 
     fun asignar(id: String, repartidor: Repartidor) {
         pedidos.document(id).update(
@@ -107,7 +132,11 @@ class PedidoRepository(
             estado = estado,
             repartidorId = getString("repartidorId"),
             repartidorNombre = getString("repartidorNombre"),
-            creadoEn = creado?.toDate()?.time ?: 0
+            creadoEn = creado?.toDate()?.time ?: 0,
+            costoCompra = getLong("costoCompra") ?: 0,
+            costoEnvio = getLong("costoEnvio") ?: 0,
+            formaPago = FormaPago.entries.firstOrNull { it.name == getString("formaPago") }
+                ?: FormaPago.EFECTIVO
         )
     }
 }
