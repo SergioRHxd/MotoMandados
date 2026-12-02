@@ -51,6 +51,7 @@ class PedidoRepository(
                 "estado" to EstadoPedido.SIN_ASIGNAR.name,
                 "repartidorId" to null,
                 "repartidorNombre" to null,
+                "pagado" to false,
                 "creadoEn" to FieldValue.serverTimestamp()
             )
         ).vigilar()
@@ -77,6 +78,7 @@ class PedidoRepository(
         "direccion" to pedido.direccion,
         "telefono" to pedido.telefono,
         "detalle" to pedido.detalle,
+        "referencias" to pedido.referencias,
         "costoCompra" to pedido.costoCompra,
         "costoEnvio" to pedido.costoEnvio,
         "formaPago" to pedido.formaPago.name
@@ -94,11 +96,22 @@ class PedidoRepository(
     }
 
     // Las reglas de Firestore rechazan saltos de estado
-    fun avanzar(pedido: Pedido) {
-        val siguiente = pedido.estado.siguiente() ?: return
-        val marca = if (siguiente == EstadoPedido.EN_CAMINO) "enCaminoEn" else "entregadoEn"
-        pedidos.document(pedido.id).update(
-            mapOf("estado" to siguiente.name, marca to FieldValue.serverTimestamp())
+    fun salirEnCamino(id: String) {
+        pedidos.document(id).update(
+            mapOf(
+                "estado" to EstadoPedido.EN_CAMINO.name,
+                "enCaminoEn" to FieldValue.serverTimestamp()
+            )
+        ).vigilar()
+    }
+
+    fun entregar(id: String, pagado: Boolean) {
+        pedidos.document(id).update(
+            mapOf(
+                "estado" to EstadoPedido.ENTREGADO.name,
+                "entregadoEn" to FieldValue.serverTimestamp(),
+                "pagado" to pagado
+            )
         ).vigilar()
     }
 
@@ -136,7 +149,9 @@ class PedidoRepository(
             costoCompra = getLong("costoCompra") ?: 0,
             costoEnvio = getLong("costoEnvio") ?: 0,
             formaPago = FormaPago.entries.firstOrNull { it.name == getString("formaPago") }
-                ?: FormaPago.EFECTIVO
+                ?: FormaPago.EFECTIVO,
+            referencias = getString("referencias").orEmpty(),
+            pagado = getBoolean("pagado") == true
         )
     }
 }

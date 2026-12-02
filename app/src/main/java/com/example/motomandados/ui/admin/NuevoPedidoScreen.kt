@@ -17,6 +17,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.motomandados.ui.common.IconoBandera
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,6 +84,7 @@ fun NuevoPedidoScreen(
     var cliente by rememberSaveable { mutableStateOf("") }
     var telefono by rememberSaveable { mutableStateOf("") }
     var direccion by rememberSaveable { mutableStateOf("") }
+    var referencias by rememberSaveable { mutableStateOf("") }
     var detalle by rememberSaveable { mutableStateOf("") }
     var compra by rememberSaveable { mutableStateOf("") }
     var envio by rememberSaveable { mutableStateOf("") }
@@ -94,6 +103,7 @@ fun NuevoPedidoScreen(
         cliente = pedido.cliente
         telefono = pedido.telefono
         direccion = pedido.direccion
+        referencias = pedido.referencias
         detalle = pedido.detalle
         compra = pedido.costoCompra.comoCampo()
         envio = pedido.costoEnvio.comoCampo()
@@ -129,7 +139,8 @@ fun NuevoPedidoScreen(
                     detalle = detalle.trim(),
                     costoCompra = centavosCompra,
                     costoEnvio = centavosEnvio,
-                    formaPago = formaPago
+                    formaPago = formaPago,
+                    referencias = referencias.trim()
                 )
             )
         }
@@ -168,11 +179,18 @@ fun NuevoPedidoScreen(
                 }
             }
             Seccion("Cliente") {
-                Campo("Nombre", cliente) { cliente = it }
-                HorizontalDivider(color = GrisCalido)
-                Campo("Teléfono", telefono, KeyboardType.Phone) { telefono = it }
-                HorizontalDivider(color = GrisCalido)
-                Campo("Dirección", direccion) { direccion = it }
+                val sangria = Modifier.padding(start = 58.dp, end = 14.dp)
+                Campo("Nombre", cliente, icono = Icons.Outlined.Person) { cliente = it }
+                HorizontalDivider(sangria, color = GrisCalido)
+                Campo("Teléfono", telefono, KeyboardType.Phone, icono = Icons.Outlined.Phone) {
+                    telefono = it
+                }
+                HorizontalDivider(sangria, color = GrisCalido)
+                Campo("Dirección", direccion, icono = Icons.Outlined.Place) { direccion = it }
+                HorizontalDivider(sangria, color = GrisCalido)
+                Campo("Referencias (opcional)", referencias, icono = IconoBandera) {
+                    referencias = it
+                }
             }
             Seccion("Pedido") {
                 Campo("¿Qué pidió?", detalle) { detalle = it }
@@ -281,12 +299,14 @@ private fun Campo(
     valor: String,
     teclado: KeyboardType = KeyboardType.Text,
     modifier: Modifier = Modifier.fillMaxWidth(),
+    icono: ImageVector? = null,
     onCambio: (String) -> Unit
 ) {
     TextField(
         value = valor,
         onValueChange = onCambio,
         label = { Text(etiqueta) },
+        leadingIcon = icono?.let { { IconoCampo(it) } },
         keyboardOptions = KeyboardOptions(
             keyboardType = teclado,
             capitalization = KeyboardCapitalization.Sentences
@@ -298,4 +318,16 @@ private fun Campo(
         ),
         modifier = modifier
     )
+}
+
+@Composable
+private fun IconoCampo(icono: ImageVector) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .background(Color(0xFFEAF3DF), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icono, contentDescription = null, Modifier.size(18.dp), tint = Color(0xFF3F5224))
+    }
 }

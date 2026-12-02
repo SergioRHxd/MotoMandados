@@ -77,7 +77,7 @@ fun RepartidoresScreen(
     val (activos, sinAcceso) = state.filas.partition { it.cuenta.activo }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
             Modifier.padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -138,8 +138,8 @@ fun RepartidoresScreen(
                 nuevo = true
             },
             colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).height(40.dp),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).height(32.dp),
             contentPadding = PaddingValues(0.dp)
         ) {
             Text("+ Nuevo repartidor", fontSize = 14.sp)

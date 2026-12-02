@@ -76,7 +76,13 @@ fun PanelPedido(
             Spacer(Modifier.height(12.dp))
             Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-                    Dato(Icons.Outlined.Place, "Dirección", pedido.direccion)
+                    Dato(
+                        Icons.Outlined.Place,
+                        "Dirección",
+                        listOf(pedido.direccion, pedido.referencias)
+                            .filter { it.isNotBlank() }
+                            .joinToString("\n")
+                    )
                     HorizontalDivider(color = GrisCalido)
                     Dato(Icons.Outlined.Phone, "Teléfono", pedido.telefono.ifBlank { "Sin teléfono" })
                     HorizontalDivider(color = GrisCalido)

@@ -43,7 +43,9 @@ data class Pedido(
     // Importes en centavos
     val costoCompra: Long = 0,
     val costoEnvio: Long = 0,
-    val formaPago: FormaPago = FormaPago.EFECTIVO
+    val formaPago: FormaPago = FormaPago.EFECTIVO,
+    val referencias: String = "",
+    val pagado: Boolean = false
 ) {
     val total: Long get() = costoCompra + costoEnvio
 }

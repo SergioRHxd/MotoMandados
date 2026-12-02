@@ -35,5 +35,9 @@ class RepartidorViewModel(
         .catch { emit(RepartidorUiState(cargando = false, error = true)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RepartidorUiState())
 
-    fun avanzar(pedido: Pedido) = repository.avanzar(pedido)
+    fun avanzar(pedido: Pedido) {
+        if (pedido.estado == EstadoPedido.ASIGNADO) repository.salirEnCamino(pedido.id)
+    }
+
+    fun entregar(pedido: Pedido, pagado: Boolean) = repository.entregar(pedido.id, pagado)
 }

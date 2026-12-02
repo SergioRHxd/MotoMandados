@@ -1,0 +1,27 @@
+package com.example.motomandados.ui.common
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+
+private fun Context.abrir(accion: String, uri: String) {
+    try {
+        startActivity(Intent(accion, Uri.parse(uri)))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(this, "No hay una app para abrirlo", Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun Context.llamar(telefono: String) = abrir(Intent.ACTION_DIAL, "tel:${Uri.encode(telefono)}")
+
+// Los números de 10 dígitos se toman como de México
+fun Context.enviarWhatsApp(telefono: String) {
+    val digitos = telefono.filter { it.isDigit() }
+    val numero = if (digitos.length == 10) "52$digitos" else digitos
+    abrir(Intent.ACTION_VIEW, "https://wa.me/$numero")
+}
+
+fun Context.verEnMapa(direccion: String) =
+    abrir(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode("$direccion, Amatitán, Jalisco")}")
