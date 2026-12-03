@@ -1,5 +1,0 @@
-- [x] Update dependencies in build gradle files to latest stable versions
-- [x] Restructure data layer files into `local`, `model`, and `repository` subpackages
-- [x] Restructure UI and presentation layer files into `activity`, `admin`, `common`, `home`, `repartidor`, and `theme` subpackages
-- [x] Update all package declarations and imports across Kotlin source files
-- [x] Run gradle build and verify successful compilation
