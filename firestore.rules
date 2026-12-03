@@ -7,19 +7,39 @@ service cloud.firestore {
     function es(rol) {
       return request.auth != null && perfil().activo == true && perfil().rol == rol;
     }
+    function cambios() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
     function avance(de, a, marca) {
       return resource.data.estado == de
         && request.resource.data.estado == a
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', marca]);
+        && request.resource.data[marca] == request.time
+        && cambios().hasOnly(['estado', marca]);
     }
 
     // Al entregar también se registra si se cobró
     function entrega() {
       return resource.data.estado == 'EN_CAMINO'
         && request.resource.data.estado == 'ENTREGADO'
-        && request.resource.data.get('pagado', false) is bool
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['estado', 'entregadoEn', 'pagado', 'cobradoEn']);
+        && request.resource.data.entregadoEn == request.time
+        && request.resource.data.pagado is bool
+        && ((request.resource.data.pagado && request.resource.data.cobradoEn == request.time)
+          || (!request.resource.data.pagado && !cambios().hasAny(['cobradoEn'])))
+        && cambios().hasOnly(['estado', 'entregadoEn', 'pagado', 'cobradoEn']);
+    }
+
+    // Un pedido entregado o cancelado ya está cerrado
+    function abierto() {
+      return resource.data.estado in ['SIN_ASIGNAR', 'ASIGNADO', 'EN_CAMINO'];
+    }
+
+    // Único cambio permitido tras la entrega: registrar el cobro pendiente
+    function cobro() {
+      return resource.data.estado == 'ENTREGADO'
+        && resource.data.get('pagado', false) == false
+        && request.resource.data.pagado == true
+        && request.resource.data.cobradoEn == request.time
+        && cambios().hasOnly(['pagado', 'cobradoEn']);
     }
 
     match /usuarios/{uid} {
@@ -31,18 +51,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['nombre', 'usuario', 'rol', 'activo']);
       allow update: if es('ADMIN')
         && resource.data.rol == 'REPARTIDOR'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo']);
-      // El repartidor solo registra el token de su propio teléfono
+        && cambios().hasOnly(['activo']);
+      // El repartidor solo registra o borra el token de su propio teléfono
       allow update: if es('REPARTIDOR')
         && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken']);
+        && cambios().hasOnly(['fcmToken']);
       allow delete: if false;
     }
 
     match /pedidos/{id} {
       allow read: if es('ADMIN')
         || (es('REPARTIDOR') && resource.data.repartidorId == request.auth.uid);
-      allow create, update: if es('ADMIN');
+      allow create: if es('ADMIN');
+      allow update: if es('ADMIN') && (abierto() || cobro());
       allow update: if es('REPARTIDOR')
         && resource.data.repartidorId == request.auth.uid
         && (avance('ASIGNADO', 'EN_CAMINO', 'enCaminoEn') || entrega());

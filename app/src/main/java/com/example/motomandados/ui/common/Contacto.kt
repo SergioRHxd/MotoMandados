@@ -17,10 +17,11 @@ private fun Context.abrir(accion: String, uri: String) {
 fun Context.llamar(telefono: String) = abrir(Intent.ACTION_DIAL, "tel:${Uri.encode(telefono)}")
 
 // Los números de 10 dígitos se toman como de México
-fun Context.enviarWhatsApp(telefono: String) {
+fun Context.enviarWhatsApp(telefono: String, mensaje: String? = null) {
     val digitos = telefono.filter { it.isDigit() }
     val numero = if (digitos.length == 10) "52$digitos" else digitos
-    abrir(Intent.ACTION_VIEW, "https://wa.me/$numero")
+    val texto = mensaje?.let { "?text=${Uri.encode(it)}" }.orEmpty()
+    abrir(Intent.ACTION_VIEW, "https://wa.me/$numero$texto")
 }
 
 fun Context.verEnMapa(direccion: String) =

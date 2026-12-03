@@ -49,6 +49,8 @@ data class CorteUi(
     val cargando: Boolean = true,
     val cobrados: List<Pedido> = emptyList(),
     val entregas: Int = 0,
+    // Entregados ese día que siguen sin pago
+    val porCobrarDia: Long = 0,
     val cancelados: Int = 0,
     val error: Boolean = false
 ) {
@@ -108,6 +110,7 @@ class HistorialViewModel(private val repository: PedidoRepository) : ViewModel()
                 cargando = false,
                 cobrados = cobrados,
                 entregas = entregados.size,
+                porCobrarDia = entregados.filter { !it.pagado }.sumOf { it.total },
                 cancelados = cancelados.size
             )
         }

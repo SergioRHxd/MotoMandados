@@ -1,5 +1,9 @@
 package com.example.motomandados.ui.common
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
@@ -86,6 +90,33 @@ fun TarjetaPedido(
                 .animateContentSize()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             content = content
+        )
+    }
+}
+
+// Indicador rojo con el número centrado
+@Composable
+fun Insignia(numero: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .height(18.dp)
+            .defaultMinSize(minWidth = 18.dp)
+            .background(Rojo, CircleShape)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            "$numero",
+            color = Blanco,
+            style = TextStyle(
+                fontSize = 10.sp,
+                lineHeight = 10.sp,
+                textAlign = TextAlign.Center,
+                lineHeightStyle = LineHeightStyle(
+                    LineHeightStyle.Alignment.Center,
+                    LineHeightStyle.Trim.None
+                )
+            )
         )
     }
 }

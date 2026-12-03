@@ -84,7 +84,7 @@ class PedidoRepository(
         pedidos.document(pedido.id).update(datos(pedido)).vigilar()
     }
 
-    fun cancelar(id: String, motivo: String) {
+    fun cancelar(id: String, motivo: String): Task<Void> =
         pedidos.document(id).update(
             mapOf(
                 "estado" to EstadoPedido.CANCELADO.name,
@@ -92,7 +92,6 @@ class PedidoRepository(
                 "canceladoEn" to FieldValue.serverTimestamp()
             )
         ).vigilar()
-    }
 
     private fun datos(pedido: Pedido): Map<String, Any?> = mapOf(
         "tipo" to pedido.tipo.name,
@@ -181,7 +180,10 @@ class PedidoRepository(
             pagado = getBoolean("pagado") == true,
             entregadoEn = marca("entregadoEn"),
             cobradoEn = marca("cobradoEn"),
-            canceladoEn = marca("canceladoEn")
+            canceladoEn = marca("canceladoEn"),
+            asignadoEn = marca("asignadoEn"),
+            enCaminoEn = marca("enCaminoEn"),
+            motivoCancelacion = getString("motivoCancelacion").orEmpty()
         )
     }
 

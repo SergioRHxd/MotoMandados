@@ -1,10 +1,10 @@
 package com.example.motomandados.ui.admin
 
+import com.example.motomandados.ui.common.Insignia
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -31,7 +31,6 @@ import com.example.motomandados.ui.theme.Amarillo
 import com.example.motomandados.ui.theme.Blanco
 import com.example.motomandados.ui.theme.Cafe
 import com.example.motomandados.ui.theme.CafeSuave
-import com.example.motomandados.ui.theme.Rojo
 
 private data class Destino(val titulo: String, val icono: ImageVector)
 
@@ -70,9 +69,7 @@ fun AdminRaiz(
                         BadgedBox(
                             badge = {
                                 if (i == 1 && porCobrar.pedidos.isNotEmpty()) {
-                                    Badge(containerColor = Rojo) {
-                                        Text("${porCobrar.pedidos.size}")
-                                    }
+                                    Insignia(porCobrar.pedidos.size)
                                 }
                             }
                         ) { Icon(destino.icono, destino.titulo) }

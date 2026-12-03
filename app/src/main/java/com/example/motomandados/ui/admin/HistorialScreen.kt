@@ -1,5 +1,8 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.example.motomandados.ui.common.Insignia
 import android.app.DatePickerDialog
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -128,10 +131,7 @@ private fun Segmentos(
                         color = if (activo) Cafe else CafeSuave
                     )
                     if (i == 0 && insignia > 0) {
-                        Box(
-                            Modifier.padding(start = 6.dp).size(18.dp).background(Rojo, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Text("$insignia", fontSize = 10.sp, color = Blanco) }
+                        Insignia(insignia, Modifier.padding(start = 6.dp))
                     }
                 }
             }
@@ -197,21 +197,30 @@ private fun PorCobrar(estado: PorCobrarUi, onCobrar: (String) -> Unit) {
     }
 
     estado.pedidos.firstOrNull { it.id == porCobrar }?.let { pedido ->
-        AlertDialog(
-            onDismissRequest = { porCobrar = null },
-            title = { Text("Marcar cobrado") },
-            text = { Text("${pedido.cliente} · ${pedido.total.comoPesos()}") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onCobrar(pedido.id)
-                    porCobrar = null
-                }) { Text("Cobrado", color = Cafe) }
+        DialogoCobrado(
+            pedido,
+            onConfirmar = {
+                onCobrar(pedido.id)
+                porCobrar = null
             },
-            dismissButton = {
-                TextButton(onClick = { porCobrar = null }) { Text("Cancelar", color = CafeSuave) }
-            }
+            onCerrar = { porCobrar = null }
         )
     }
+}
+
+@Composable
+private fun DialogoCobrado(pedido: Pedido, onConfirmar: () -> Unit, onCerrar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Marcar cobrado") },
+        text = { Text("${pedido.cliente} · ${pedido.total.comoPesos()}") },
+        confirmButton = {
+            TextButton(onClick = onConfirmar) { Text("Cobrado", color = Cafe) }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar", color = CafeSuave) }
+        }
+    )
 }
 
 @Composable
@@ -259,6 +268,8 @@ private fun Todos(viewModel: HistorialViewModel) {
     val filtro by viewModel.filtro.collectAsStateWithLifecycle()
     val estado by viewModel.historial.collectAsStateWithLifecycle()
     val contexto = LocalContext.current
+    var abierto by rememberSaveable { mutableStateOf<String?>(null) }
+    var porCobrar by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun elegirDia() {
         val c = Calendar.getInstance().apply { timeInMillis = filtro.dia }
@@ -326,30 +337,37 @@ private fun Todos(viewModel: HistorialViewModel) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(estado.pedidos, key = { it.id }) { pedido ->
-                FilaHistorial(pedido, Modifier.animateItem())
+                FilaHistorial(pedido, onClick = { abierto = pedido.id }, Modifier.animateItem())
             }
         }
+    }
+
+    estado.pedidos.firstOrNull { it.id == abierto }?.let { pedido ->
+        PanelHistorial(
+            pedido,
+            visual = visualDe(pedido),
+            onCobrar = { porCobrar = pedido.id },
+            onCerrar = { abierto = null }
+        )
+    }
+    estado.pedidos.firstOrNull { it.id == porCobrar }?.let { pedido ->
+        DialogoCobrado(
+            pedido,
+            onConfirmar = {
+                viewModel.cobrar(pedido.id)
+                porCobrar = null
+            },
+            onCerrar = { porCobrar = null }
+        )
     }
 }
 
 @Composable
-private fun FilaHistorial(pedido: Pedido, modifier: Modifier) {
+private fun FilaHistorial(pedido: Pedido, onClick: () -> Unit, modifier: Modifier) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
-    val (punto, etiqueta, fondo, texto) = when {
-        pedido.estado == EstadoPedido.ENTREGADO && pedido.pagado ->
-            Visual(Verde, "Pagado", VerdeSuave, Cafe)
-        pedido.estado == EstadoPedido.ENTREGADO ->
-            Visual(Rojo, "Falta pago", RojoSuave, Rojo)
-        pedido.estado == EstadoPedido.CANCELADO ->
-            Visual(Color(0xFFB9B2A0), "Cancelado", GrisCalido, CafeSuave)
-        else -> Visual(
-            Amarillo,
-            pedido.estado.etiqueta.replaceFirstChar { it.uppercase() },
-            AmarilloSuave,
-            Cafe
-        )
-    }
+    val (punto, etiqueta, fondo, texto) = visualDe(pedido)
     Surface(
+        onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         color = Blanco,
         shape = RoundedCornerShape(14.dp),
@@ -380,7 +398,22 @@ private fun FilaHistorial(pedido: Pedido, modifier: Modifier) {
     }
 }
 
-private data class Visual(val punto: Color, val etiqueta: String, val fondo: Color, val texto: Color)
+internal data class Visual(val punto: Color, val etiqueta: String, val fondo: Color, val texto: Color)
+
+private fun visualDe(pedido: Pedido): Visual = when {
+    pedido.estado == EstadoPedido.ENTREGADO && pedido.pagado ->
+        Visual(Verde, "Pagado", VerdeSuave, Cafe)
+    pedido.estado == EstadoPedido.ENTREGADO ->
+        Visual(Rojo, "Falta pago", RojoSuave, Rojo)
+    pedido.estado == EstadoPedido.CANCELADO ->
+        Visual(Color(0xFFB9B2A0), "Cancelado", GrisCalido, CafeSuave)
+    else -> Visual(
+        Amarillo,
+        pedido.estado.etiqueta.replaceFirstChar { it.uppercase() },
+        AmarilloSuave,
+        Cafe
+    )
+}
 
 // ---------- Corte ----------
 
@@ -437,10 +470,24 @@ private fun Corte(viewModel: HistorialViewModel, pendiente: Long) {
             }
         }
         item(key = "desglose") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Cifra("Efectivo", corte.efectivo, Amarillo, Cafe, Modifier.weight(1f))
-                Cifra("Transferencia", corte.transferencia, Verde, Cafe, Modifier.weight(1f))
-                Cifra("Pendiente", pendiente, Rojo, Blanco, Modifier.weight(1f))
+            Column {
+                // Las tres tarjetas conservan la misma altura
+                Row(
+                    Modifier.height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val igual = Modifier.weight(1f).fillMaxHeight()
+                    Cifra("Efectivo", corte.efectivo, Amarillo, Cafe, igual)
+                    Cifra("Transferencia", corte.transferencia, Verde, Cafe, igual)
+                    Cifra("Por cobrar del día", corte.porCobrarDia, Rojo, Blanco, igual)
+                }
+                Text(
+                    "Deuda total acumulada: ${pendiente.comoPesos()}",
+                    fontSize = 12.sp,
+                    color = suave,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 4.dp)
+                )
             }
         }
         if (!corte.cargando && corte.cobrados.isEmpty()) {
@@ -513,7 +560,7 @@ private fun Cifra(etiqueta: String, monto: Long, fondo: Color, texto: Color, mod
             Modifier.padding(vertical = 10.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(etiqueta, fontSize = 12.sp)
+            Text(etiqueta, fontSize = 12.sp, textAlign = TextAlign.Center)
             Text(monto.comoPesos(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }

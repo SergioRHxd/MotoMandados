@@ -1,5 +1,15 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.ui.platform.LocalContext
+import com.example.motomandados.data.model.FormaPago
+import com.example.motomandados.ui.common.IconoChat
+import com.example.motomandados.ui.common.enviarWhatsApp
+import com.example.motomandados.ui.common.llamar
+import com.example.motomandados.ui.theme.Verde
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +66,8 @@ fun PanelPedido(
     onCerrar: () -> Unit
 ) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    val context = LocalContext.current
+    val conTelefono = pedido.telefono.isNotBlank()
     ModalBottomSheet(
         onDismissRequest = onCerrar,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -84,7 +96,16 @@ fun PanelPedido(
                             .joinToString("\n")
                     )
                     HorizontalDivider(color = GrisCalido)
-                    Dato(Icons.Outlined.Phone, "Teléfono", pedido.telefono.ifBlank { "Sin teléfono" })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Dato(Icons.Outlined.Phone, "Teléfono", pedido.telefono.ifBlank { "Sin teléfono" })
+                        }
+                        if (conTelefono) {
+                            Redondo(Icons.Outlined.Phone, "Llamar") { context.llamar(pedido.telefono) }
+                            Spacer(Modifier.width(8.dp))
+                            Redondo(IconoChat, "WhatsApp") { context.enviarWhatsApp(pedido.telefono) }
+                        }
+                    }
                     HorizontalDivider(color = GrisCalido)
                     Dato(Icons.Outlined.ShoppingCart, "Pedido", pedido.detalle.ifBlank { "Sin detalle" })
                 }
@@ -110,8 +131,24 @@ fun PanelPedido(
                     Text(pedido.total.comoPesos(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
                 }
             }
-            Spacer(Modifier.height(12.dp))
             val forma = RoundedCornerShape(10.dp)
+            if (conTelefono && pedido.total > 0) {
+                OutlinedButton(
+                    onClick = { context.enviarWhatsApp(pedido.telefono, resumenCobro(pedido)) },
+                    shape = forma,
+                    border = BorderStroke(1.dp, Verde),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Verde.copy(alpha = 0.12f),
+                        contentColor = Cafe
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Enviar total al cliente")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             Button(onClick = onAsignar, shape = forma, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Person, contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -135,8 +172,27 @@ fun PanelPedido(
     }
 }
 
+// Mensaje con el desglose para el cliente
+private fun resumenCobro(pedido: Pedido): String {
+    val forma = if (pedido.formaPago == FormaPago.EFECTIVO) "en efectivo" else "por transferencia"
+    return "Hola ${pedido.cliente}, este es el total de tu pedido:\n" +
+        "Compra: ${pedido.costoCompra.comoPesos()}\n" +
+        "Envío: ${pedido.costoEnvio.comoPesos()}\n" +
+        "Total: ${pedido.total.comoPesos()}\n" +
+        "Pago $forma."
+}
+
 @Composable
-private fun Dato(icono: ImageVector, etiqueta: String, valor: String) {
+internal fun Redondo(icono: ImageVector, descripcion: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = Verde.copy(alpha = 0.12f), shape = CircleShape) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(icono, descripcion, Modifier.size(18.dp), tint = Cafe)
+        }
+    }
+}
+
+@Composable
+internal fun Dato(icono: ImageVector, etiqueta: String, valor: String) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.padding(vertical = 8.dp),

@@ -124,8 +124,6 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
                     onAccion = {
                         when {
                             pedido.estado != EstadoPedido.EN_CAMINO -> viewModel.avanzar(pedido)
-                            // Sin importe no hay nada que confirmar
-                            pedido.total == 0L -> viewModel.entregar(pedido, pagado = true)
                             else -> porCobrar = pedido.id
                         }
                     },

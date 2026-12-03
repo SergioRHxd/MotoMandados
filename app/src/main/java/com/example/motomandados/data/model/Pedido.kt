@@ -48,7 +48,10 @@ data class Pedido(
     val pagado: Boolean = false,
     val entregadoEn: Long = 0,
     val cobradoEn: Long = 0,
-    val canceladoEn: Long = 0
+    val canceladoEn: Long = 0,
+    val asignadoEn: Long = 0,
+    val enCaminoEn: Long = 0,
+    val motivoCancelacion: String = ""
 ) {
     val total: Long get() = costoCompra + costoEnvio
 }

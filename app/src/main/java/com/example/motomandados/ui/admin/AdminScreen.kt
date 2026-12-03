@@ -1,5 +1,19 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.produceState
+import com.example.motomandados.ui.common.comoPesos
+import com.example.motomandados.ui.theme.Crema
+import kotlinx.coroutines.delay
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Place
@@ -66,17 +80,37 @@ fun AdminScreen(
     var seleccionado by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoAAsignar by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoACancelar by rememberSaveable { mutableStateOf<String?>(null) }
+    var filtro by rememberSaveable { mutableStateOf<EstadoPedido?>(null) }
     val lista = state.pedidos
+    val visibles = lista.filter { filtro == null || it.estado == filtro }
+    // Actualiza el tiempo de espera de las tarjetas
+    val ahora by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis()
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            fun cuantos(estado: EstadoPedido) = lista.count { it.estado == estado }
-            Contador(cuantos(EstadoPedido.SIN_ASIGNAR), "Sin asignar", Rojo, Blanco, Modifier.weight(1f))
-            Contador(cuantos(EstadoPedido.ASIGNADO), "Asignados", Amarillo, Cafe, Modifier.weight(1f))
-            Contador(cuantos(EstadoPedido.EN_CAMINO), "En camino", Verde, Cafe, Modifier.weight(1f))
+            @Composable
+            fun contador(estado: EstadoPedido, etiqueta: String, fondo: Color, texto: Color) {
+                Contador(
+                    total = lista.count { it.estado == estado },
+                    etiqueta = etiqueta,
+                    fondo = fondo,
+                    texto = texto,
+                    activo = filtro == estado,
+                    onClick = { filtro = if (filtro == estado) null else estado },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            contador(EstadoPedido.SIN_ASIGNAR, "Sin asignar", Rojo, Blanco)
+            contador(EstadoPedido.ASIGNADO, "Asignados", Amarillo, Cafe)
+            contador(EstadoPedido.EN_CAMINO, "En camino", Verde, Cafe)
         }
         Spacer(Modifier.height(6.dp))
         Button(
@@ -89,10 +123,33 @@ fun AdminScreen(
             Text("+ Nuevo pedido", fontSize = 14.sp)
         }
 
-        if (!state.cargando && lista.isEmpty()) {
+        filtro?.let { estado ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp, start = 4.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Mostrando: ${estado.etiqueta}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "Ver todos",
+                    fontSize = 12.sp,
+                    color = Rojo,
+                    modifier = Modifier.clickable { filtro = null }.padding(4.dp)
+                )
+            }
+        }
+
+        if (!state.cargando && visibles.isEmpty()) {
             EstadoVacio(
-                if (state.error) "No se pudieron cargar los pedidos."
-                else "No hay pedidos activos por ahora."
+                when {
+                    state.error -> "No se pudieron cargar los pedidos."
+                    lista.isEmpty() -> "No hay pedidos activos por ahora."
+                    else -> "No hay pedidos en este estado."
+                }
             )
         }
         LazyColumn(
@@ -100,9 +157,10 @@ fun AdminScreen(
             contentPadding = PaddingValues(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(lista, key = { it.id }) { pedido ->
+            items(visibles, key = { it.id }) { pedido ->
                 ItemPedido(
                     pedido,
+                    ahora = ahora,
                     seleccionado = seleccionado == pedido.id,
                     onClick = { seleccionado = pedido.id },
                     modifier = Modifier.animateItem()
@@ -112,7 +170,8 @@ fun AdminScreen(
     }
 
     // Si el pedido deja de estar activo, el panel se cierra solo
-    lista.firstOrNull { it.id == seleccionado }?.let { pedido ->
+    // Se oculta mientras se elige repartidor
+    lista.firstOrNull { it.id == seleccionado && pedidoAAsignar == null }?.let { pedido ->
         PanelPedido(
             pedido = pedido,
             onAsignar = { pedidoAAsignar = pedido.id },
@@ -136,11 +195,13 @@ fun AdminScreen(
         )
     }
 
-    pedidoAAsignar?.let { id ->
-        DialogoAsignar(
+    lista.firstOrNull { it.id == pedidoAAsignar }?.let { pedido ->
+        PanelAsignar(
+            pedido = pedido,
             repartidores = state.repartidores,
+            activos = lista,
             onElegir = { repartidor ->
-                viewModel.asignar(id, repartidor)
+                viewModel.asignar(pedido.id, repartidor)
                 pedidoAAsignar = null
                 seleccionado = null
             },
@@ -156,9 +217,13 @@ private fun Contador(
     etiqueta: String,
     fondo: Color,
     texto: Color,
+    activo: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier
 ) {
     Surface(
+        onClick = onClick,
+        border = if (activo) BorderStroke(2.dp, Cafe) else null,
         modifier = modifier,
         color = fondo,
         contentColor = texto,
@@ -184,6 +249,7 @@ private fun Contador(
 @Composable
 private fun ItemPedido(
     pedido: Pedido,
+    ahora: Long,
     seleccionado: Boolean,
     onClick: () -> Unit,
     modifier: Modifier
@@ -199,13 +265,35 @@ private fun ItemPedido(
             )
             EstadoPunto(pedido.estado, pedido.repartidorNombre)
         }
-        Text(pedido.cliente, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(Icons.Outlined.Place, contentDescription = null, Modifier.size(14.dp), tint = suave)
-            Text(pedido.direccion, fontSize = 12.sp, color = suave)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(pedido.cliente, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Outlined.Place, contentDescription = null, Modifier.size(14.dp), tint = suave)
+                    Text(pedido.direccion, fontSize = 12.sp, color = suave)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                if (pedido.total > 0) {
+                    Text(pedido.total.comoPesos(), fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                }
+                val minutos = (ahora - pedido.creadoEn).coerceAtLeast(0) / 60_000
+                val urge = pedido.estado == EstadoPedido.SIN_ASIGNAR && minutos >= 15
+                Text(
+                    when {
+                        minutos < 1 -> "ahora"
+                        minutos < 60 -> "hace $minutos min"
+                        minutos < 1_440 -> "hace ${minutos / 60} h"
+                        else -> pedido.creadoEn.fechaCorta()
+                    },
+                    fontSize = 11.sp,
+                    color = if (urge) Rojo else suave,
+                    fontWeight = if (urge) FontWeight.Medium else FontWeight.Normal
+                )
+            }
         }
     }
 }
@@ -235,30 +323,92 @@ private fun DialogoCancelar(onConfirmar: (String) -> Unit, onCerrar: () -> Unit)
     )
 }
 
+// Repartidores con su carga actual
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DialogoAsignar(
+private fun PanelAsignar(
+    pedido: Pedido,
     repartidores: List<Repartidor>,
+    activos: List<Pedido>,
     onElegir: (Repartidor) -> Unit,
     onCerrar: () -> Unit
 ) {
-    AlertDialog(
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    ModalBottomSheet(
         onDismissRequest = onCerrar,
-        title = { Text("Asignar a") },
-        text = {
-            Column {
-                if (repartidores.isEmpty()) Text("No hay repartidores activos.")
-                repartidores.forEach { repartidor ->
-                    TextButton(
-                        onClick = { onElegir(repartidor) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(repartidor.nombre, fontSize = 16.sp)
-                    }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Crema
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Text("Asignar a", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                Text("${pedido.cliente} · ${pedido.direccion}", fontSize = 12.sp, color = suave)
+            }
+            if (repartidores.isEmpty()) Text("No hay repartidores activos.", color = suave)
+            repartidores.forEach { repartidor ->
+                val suyos = activos.filter { it.repartidorId == repartidor.id }
+                FilaAsignar(
+                    nombre = repartidor.nombre,
+                    pendientes = suyos.size,
+                    enCamino = suyos.any { it.estado == EstadoPedido.EN_CAMINO },
+                    actual = pedido.repartidorId == repartidor.id,
+                    onClick = { onElegir(repartidor) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilaAsignar(
+    nombre: String,
+    pendientes: Int,
+    enCamino: Boolean,
+    actual: Boolean,
+    onClick: () -> Unit
+) {
+    val cuantos = if (pendientes == 1) "1 pedido" else "$pendientes pedidos"
+    val carga = when {
+        enCamino -> "En camino · $cuantos"
+        pendientes > 0 -> "Asignado · $cuantos"
+        else -> "Libre"
+    }
+    val libre = pendientes == 0
+    Surface(
+        onClick = onClick,
+        enabled = !actual,
+        color = Blanco,
+        shape = RoundedCornerShape(14.dp),
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(Amarillo, CircleShape), contentAlignment = Alignment.Center) {
+                Text(nombre.take(1).uppercase(), fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(nombre, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Surface(
+                    color = if (libre) Color(0xFFEAF3DF) else Color(0xFFFFF3B8),
+                    contentColor = if (libre) Color(0xFF4F7A1F) else Color(0xFF6B5300),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Text(carga, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onCerrar) { Text("Cancelar") }
+            Text(
+                if (actual) "Lo lleva" else "›",
+                fontSize = if (actual) 12.sp else 20.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-    )
+    }
 }

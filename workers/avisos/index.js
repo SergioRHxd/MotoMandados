@@ -1,4 +1,4 @@
-// Worker de Cloudflare: avisa al repartidor cuando se le asigna un pedido.
+// Worker de Cloudflare: avisa al repartidor cuando se le asigna, quita o cancela un pedido.
 // Secreto requerido: SERVICE_ACCOUNT (JSON de la cuenta de servicio de Firebase).
 
 const JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -89,6 +89,26 @@ const campo = (doc, nombre) => {
   return v ? Object.values(v)[0] : undefined;
 };
 
+// Envía la notificación al teléfono del repartidor
+async function notificar(proyecto, token, repartidorId, titulo, cuerpo, pedidoId) {
+  const repartidor = await leerDoc(proyecto, token, `usuarios/${repartidorId}`);
+  const destino = campo(repartidor, "fcmToken");
+  if (!destino || campo(repartidor, "activo") !== true) return false;
+  const r = await fetch(`https://fcm.googleapis.com/v1/projects/${proyecto}/messages:send`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: {
+        token: destino,
+        notification: { title: titulo, body: cuerpo },
+        data: { pedidoId },
+        android: { priority: "HIGH", notification: { channel_id: "pedidos" } },
+      },
+    }),
+  });
+  return r.ok;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method !== "POST") return json({ error: "método" }, 405);
@@ -103,8 +123,9 @@ export default {
         return json({ error: "sesión inválida" }, 401);
       }
 
-      const { pedidoId } = await request.json();
-      if (!/^[A-Za-z0-9]{1,40}$/.test(pedidoId || "")) return json({ error: "pedido" }, 400);
+      const { pedidoId, anteriorId } = await request.json();
+      const esId = (v) => /^[A-Za-z0-9]{1,128}$/.test(v || "");
+      if (!esId(pedidoId)) return json({ error: "pedido" }, 400);
 
       const token = await tokenDeServicio(cuenta);
 
@@ -114,32 +135,25 @@ export default {
         return json({ error: "sin permiso" }, 403);
       }
 
-      // El destinatario sale del pedido guardado, no de la petición
+      // El destinatario actual y el estado salen del pedido guardado
       const pedido = await leerDoc(proyecto, token, `pedidos/${pedidoId}`);
+      const estado = campo(pedido, "estado");
       const repartidorId = campo(pedido, "repartidorId");
-      if (campo(pedido, "estado") !== "ASIGNADO" || !repartidorId) {
-        return json({ enviado: false, motivo: "pedido no asignado" });
-      }
-      const repartidor = await leerDoc(proyecto, token, `usuarios/${repartidorId}`);
-      const destino = campo(repartidor, "fcmToken");
-      if (!destino) return json({ enviado: false, motivo: "sin token" });
+      const cliente = campo(pedido, "cliente") || "Cliente";
+      const detalle = `${cliente} · ${campo(pedido, "direccion") || ""}`;
+      const enviar = (quienRecibe, titulo, texto) =>
+        notificar(proyecto, token, quienRecibe, titulo, texto, pedidoId);
 
-      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${proyecto}/messages:send`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: {
-            token: destino,
-            notification: {
-              title: "Nuevo pedido",
-              body: `${campo(pedido, "cliente") || "Cliente"} · ${campo(pedido, "direccion") || ""}`,
-            },
-            data: { pedidoId },
-            android: { priority: "HIGH", notification: { channel_id: "pedidos" } },
-          },
-        }),
-      });
-      return json({ enviado: r.ok }, r.ok ? 200 : 502);
+      let enviado = false;
+      if (estado === "CANCELADO" && repartidorId) {
+        enviado = await enviar(repartidorId, "Pedido cancelado", detalle);
+      } else if (estado === "ASIGNADO" && repartidorId) {
+        enviado = await enviar(repartidorId, "Nuevo pedido", detalle);
+        if (esId(anteriorId) && anteriorId !== repartidorId) {
+          await enviar(anteriorId, "Pedido reasignado", `Ya no lleves el de ${cliente}`);
+        }
+      }
+      return json({ enviado });
     } catch (e) {
       return json({ error: "fallo interno" }, 500);
     }

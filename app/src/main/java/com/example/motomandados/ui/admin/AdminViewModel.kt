@@ -7,6 +7,7 @@ import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.model.Repartidor
 import com.example.motomandados.data.repository.PedidoRepository
 import com.example.motomandados.data.push.Avisos
+import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -28,24 +29,38 @@ class AdminViewModel(
     val uiState = combine(repository.activos(), repository.repartidores()) { pedidos, repartidores ->
         AdminUiState(
             cargando = false,
-            pedidos = pedidos.sortedByDescending { it.creadoEn },
+            // Sin asignar primero; dentro de cada estado, el más antiguo arriba
+            pedidos = pedidos.sortedWith(compareBy({ it.estado }, { it.creadoEn })),
             repartidores = repartidores.sortedBy { it.nombre }
         )
     }
         .catch { emit(AdminUiState(cargando = false, error = true)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdminUiState())
 
-    // Tras la confirmación del servidor se avisa al repartidor
+    // Se ignora si el pedido ya no está activo o ya lo tiene ese repartidor
     fun asignar(id: String, repartidor: Repartidor) {
+        val pedido = activo(id) ?: return
+        if (pedido.repartidorId == repartidor.id) return
+        guardarYAvisar(id, pedido.repartidorId) { repository.asignar(id, repartidor) }
+    }
+
+    fun cancelar(id: String, motivo: String) {
+        if (activo(id) == null) return
+        guardarYAvisar(id) { repository.cancelar(id, motivo) }
+    }
+
+    private fun activo(id: String) = uiState.value.pedidos.firstOrNull { it.id == id }
+
+    // Tras la confirmación del servidor se avisa al repartidor
+    private fun guardarYAvisar(id: String, anteriorId: String? = null, guardar: () -> Task<Void>) {
+        val tarea = guardar()
         viewModelScope.launch {
             try {
-                repository.asignar(id, repartidor).await()
-                avisos.pedidoAsignado(id)
+                tarea.await()
+                avisos.pedidoCambiado(id, anteriorId)
             } catch (e: Exception) {
-                Log.w("Avisos", "Asignación sin aviso", e)
+                Log.w("Avisos", "Cambio sin aviso", e)
             }
         }
     }
-
-    fun cancelar(id: String, motivo: String) = repository.cancelar(id, motivo)
 }
