@@ -45,7 +45,10 @@ data class Pedido(
     val costoEnvio: Long = 0,
     val formaPago: FormaPago = FormaPago.EFECTIVO,
     val referencias: String = "",
-    val pagado: Boolean = false
+    val pagado: Boolean = false,
+    val entregadoEn: Long = 0,
+    val cobradoEn: Long = 0,
+    val canceladoEn: Long = 0
 ) {
     val total: Long get() = costoCompra + costoEnvio
 }

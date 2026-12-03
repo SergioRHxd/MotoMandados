@@ -10,6 +10,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.Timestamp
+import java.util.Date
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -35,6 +37,26 @@ class PedidoRepository(
 
     fun deRepartidor(uid: String): Flow<List<Pedido>> =
         observar(pedidos.whereEqualTo("repartidorId", uid)) { it.aPedido() }
+
+    // Entregados que aún no se cobran
+    fun porCobrar(): Flow<List<Pedido>> = observar(
+        pedidos.whereEqualTo("estado", EstadoPedido.ENTREGADO.name).whereEqualTo("pagado", false)
+    ) { it.aPedido() }
+
+    fun creadosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("creadoEn", desde, hasta)
+
+    fun cobradosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("cobradoEn", desde, hasta)
+
+    fun entregadosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("entregadoEn", desde, hasta)
+
+    fun canceladosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("canceladoEn", desde, hasta)
+
+    // Rango [desde, hasta) sobre un solo campo: no requiere índice compuesto
+    private fun entre(campo: String, desde: Long, hasta: Long): Flow<List<Pedido>> = observar(
+        pedidos
+            .whereGreaterThanOrEqualTo(campo, Timestamp(Date(desde)))
+            .whereLessThan(campo, Timestamp(Date(hasta)))
+    ) { it.aPedido() }
 
     fun repartidores(): Flow<List<Repartidor>> = observar(
         db.collection("usuarios").whereEqualTo("rol", "REPARTIDOR")
@@ -106,12 +128,18 @@ class PedidoRepository(
     }
 
     fun entregar(id: String, pagado: Boolean) {
+        val cambios = mutableMapOf<String, Any>(
+            "estado" to EstadoPedido.ENTREGADO.name,
+            "entregadoEn" to FieldValue.serverTimestamp(),
+            "pagado" to pagado
+        )
+        if (pagado) cambios["cobradoEn"] = FieldValue.serverTimestamp()
+        pedidos.document(id).update(cambios).vigilar()
+    }
+
+    fun marcarCobrado(id: String) {
         pedidos.document(id).update(
-            mapOf(
-                "estado" to EstadoPedido.ENTREGADO.name,
-                "entregadoEn" to FieldValue.serverTimestamp(),
-                "pagado" to pagado
-            )
+            mapOf("pagado" to true, "cobradoEn" to FieldValue.serverTimestamp())
         ).vigilar()
     }
 
@@ -151,7 +179,13 @@ class PedidoRepository(
             formaPago = FormaPago.entries.firstOrNull { it.name == getString("formaPago") }
                 ?: FormaPago.EFECTIVO,
             referencias = getString("referencias").orEmpty(),
-            pagado = getBoolean("pagado") == true
+            pagado = getBoolean("pagado") == true,
+            entregadoEn = marca("entregadoEn"),
+            cobradoEn = marca("cobradoEn"),
+            canceladoEn = marca("canceladoEn")
         )
     }
+
+    private fun DocumentSnapshot.marca(campo: String): Long =
+        getTimestamp(campo, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0
 }

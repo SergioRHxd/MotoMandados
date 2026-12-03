@@ -19,7 +19,7 @@ service cloud.firestore {
         && request.resource.data.estado == 'ENTREGADO'
         && request.resource.data.get('pagado', false) is bool
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['estado', 'entregadoEn', 'pagado']);
+          .hasOnly(['estado', 'entregadoEn', 'pagado', 'cobradoEn']);
     }
 
     match /usuarios/{uid} {

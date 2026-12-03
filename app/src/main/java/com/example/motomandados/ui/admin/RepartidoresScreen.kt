@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +59,7 @@ import com.example.motomandados.ui.common.EstadoVacio
 import com.example.motomandados.ui.theme.Amarillo
 import com.example.motomandados.ui.theme.Blanco
 import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.CafeSuave
 import com.example.motomandados.ui.theme.GrisCalido
 import com.example.motomandados.ui.theme.Rojo
 import com.example.motomandados.ui.theme.Verde
@@ -68,7 +68,7 @@ private val FondoCampo = Color(0xFFF7F5E6)
 
 @Composable
 fun RepartidoresScreen(
-    onCerrar: () -> Unit,
+    onCerrar: (() -> Unit)? = null,
     viewModel: RepartidoresViewModel = viewModel(factory = AppViewModelFactory)
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -78,24 +78,31 @@ fun RepartidoresScreen(
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(
-            Modifier.padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(color = Blanco, shape = CircleShape, shadowElevation = 2.dp) {
-                IconButton(onClick = onCerrar, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver", Modifier.size(20.dp))
+        if (onCerrar != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Repartidores",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onCerrar,
+                    colors = ButtonDefaults.textButtonColors(contentColor = CafeSuave)
+                ) {
+                    Text("Cerrar", fontSize = 13.sp)
                 }
             }
-            Column(Modifier.padding(start = 12.dp)) {
-                Text("Repartidores", fontSize = 24.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    "${activos.size} con acceso · ${sinAcceso.size} sin acceso",
-                    fontSize = 12.sp,
-                    color = suave
-                )
-            }
         }
+        Text(
+            "${activos.size} con acceso · ${sinAcceso.size} sin acceso",
+            fontSize = 12.sp,
+            color = suave,
+            modifier = Modifier.padding(top = 4.dp)
+        )
 
         Box(Modifier.weight(1f)) {
             if (!state.cargando && state.filas.isEmpty()) {

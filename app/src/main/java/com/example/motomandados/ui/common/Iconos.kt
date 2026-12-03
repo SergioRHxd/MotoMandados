@@ -20,4 +20,24 @@ private fun trazo(nombre: String, datos: String): ImageVector =
 
 val IconoChat by lazy { trazo("chat", "M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z") }
 
+val IconoLista by lazy {
+    trazo("lista", "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01")
+}
+
+val IconoReloj by lazy { trazo("reloj", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2") }
+
+val IconoPersonas by lazy {
+    trazo(
+        "personas",
+        "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6" +
+            "M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .7 3.5 2.5 3.5 5.5"
+    )
+}
+
+val IconoIzquierda by lazy { trazo("izquierda", "M15 5l-7 7 7 7") }
+
+val IconoDerecha by lazy { trazo("derecha", "M9 5l7 7-7 7") }
+
+val IconoCheck by lazy { trazo("check", "M5 12.5l4.5 4.5L19 7.5") }
+
 val IconoBandera by lazy { trazo("bandera", "M5 21V4h11l-2 4 2 4H5") }
