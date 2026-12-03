@@ -1,6 +1,40 @@
-*.iml
+# Gradle y compilación
 .gradle/
-.idea/
 build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio
+.idea/
+*.iml
 local.properties
+.navigation/
+
+# Firma y secretos (nunca subir)
+*.jks
+*.keystore
+keystore.properties
+*service-account*.json
+*firebase-adminsdk*.json
+.dev.vars
+.env
+.env.*
+
+# Cloudflare Worker
+.wrangler/
+node_modules/
+
+# APK y paquetes generados
 *.apk
+*.aab
+*.ap_
+*.dex
+release/
+
+# Agente y archivos temporales
+.artifacts/
+*.log
+*.zip
+.DS_Store
+Thumbs.db

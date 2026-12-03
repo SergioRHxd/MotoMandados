@@ -3,6 +3,8 @@ package com.example.motomandados
 import android.app.Application
 import android.widget.Toast
 import com.example.motomandados.data.auth.SesionRepository
+import com.example.motomandados.data.push.Avisos
+import com.example.motomandados.data.push.Notificaciones
 import com.example.motomandados.data.repository.PedidoRepository
 import com.example.motomandados.data.repository.UsuarioRepository
 
@@ -19,4 +21,10 @@ class MotoMandadosApp : Application() {
         })
     }
     val sesiones by lazy { SesionRepository() }
+    val avisos by lazy { Avisos() }
+
+    override fun onCreate() {
+        super.onCreate()
+        Notificaciones.crearCanal(this)
+    }
 }

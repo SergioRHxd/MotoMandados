@@ -32,6 +32,10 @@ service cloud.firestore {
       allow update: if es('ADMIN')
         && resource.data.rol == 'REPARTIDOR'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo']);
+      // El repartidor solo registra el token de su propio teléfono
+      allow update: if es('REPARTIDOR')
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken']);
       allow delete: if false;
     }
 

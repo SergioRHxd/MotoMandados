@@ -106,7 +106,8 @@ class PedidoRepository(
         "formaPago" to pedido.formaPago.name
     )
 
-    fun asignar(id: String, repartidor: Repartidor) {
+    // Devuelve la tarea para poder avisar al repartidor cuando el servidor confirme
+    fun asignar(id: String, repartidor: Repartidor): Task<Void> =
         pedidos.document(id).update(
             mapOf(
                 "repartidorId" to repartidor.id,
@@ -115,7 +116,6 @@ class PedidoRepository(
                 "asignadoEn" to FieldValue.serverTimestamp()
             )
         ).vigilar()
-    }
 
     // Las reglas de Firestore rechazan saltos de estado
     fun salirEnCamino(id: String) {
@@ -143,9 +143,8 @@ class PedidoRepository(
         ).vigilar()
     }
 
-    private fun <T> Task<T>.vigilar() {
+    private fun <T> Task<T>.vigilar(): Task<T> =
         addOnFailureListener { alFallar() }
-    }
 
     private fun <T : Any> observar(
         consulta: Query,
