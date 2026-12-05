@@ -28,7 +28,8 @@ class UsuarioRepository(
                             id = it.id,
                             nombre = it.getString("nombre").orEmpty(),
                             usuario = it.getString("usuario").orEmpty(),
-                            activo = it.getBoolean("activo") == true
+                            activo = it.getBoolean("activo") == true,
+                            telefono = it.getString("telefono").orEmpty()
                         )
                     }
                 )
@@ -37,7 +38,7 @@ class UsuarioRepository(
     }
 
     // La cuenta se crea en una segunda instancia para no cerrar la sesión del admin
-    suspend fun crear(nombre: String, usuario: String, contrasena: String) {
+    suspend fun crear(nombre: String, usuario: String, contrasena: String, telefono: String) {
         val app = FirebaseApp.getApps(context).firstOrNull { it.name == APP_ALTAS }
             ?: FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, APP_ALTAS)
         val auth = FirebaseAuth.getInstance(app)
@@ -51,7 +52,8 @@ class UsuarioRepository(
                         "nombre" to nombre,
                         "usuario" to usuario,
                         "rol" to Rol.REPARTIDOR.name,
-                        "activo" to true
+                        "activo" to true,
+                        "telefono" to telefono
                     )
                 ).await()
             } catch (e: Exception) {
@@ -66,6 +68,10 @@ class UsuarioRepository(
 
     fun cambiarAcceso(id: String, activo: Boolean) {
         usuarios.document(id).update("activo", activo).addOnFailureListener { alFallar() }
+    }
+
+    fun cambiarTelefono(id: String, telefono: String) {
+        usuarios.document(id).update("telefono", telefono).addOnFailureListener { alFallar() }
     }
 
     private companion object {

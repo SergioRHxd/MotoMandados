@@ -1,5 +1,9 @@
 package com.example.motomandados.ui.admin
 
+import com.example.motomandados.data.model.FormaPago
+import com.example.motomandados.data.push.Avisos
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.motomandados.data.model.Cuenta
@@ -19,7 +23,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class FilaRepartidor(val cuenta: Cuenta, val pendientes: Int, val enCamino: Boolean)
+data class FilaRepartidor(
+    val cuenta: Cuenta,
+    val pendientes: Int,
+    val enCamino: Boolean,
+    // Cifras de lo entregado hoy
+    val entregas: Int = 0,
+    val efectivo: Long = 0,
+    val faltaPago: Long = 0
+)
+
+data class ClaveUiState(val guardando: Boolean = false, val error: String? = null, val lista: Boolean = false)
 
 data class RepartidoresUiState(
     val cargando: Boolean = true,
@@ -35,17 +49,31 @@ data class AltaUiState(
 
 class RepartidoresViewModel(
     private val usuarios: UsuarioRepository,
-    pedidos: PedidoRepository
+    pedidos: PedidoRepository,
+    private val avisos: Avisos
 ) : ViewModel() {
-    val uiState = combine(usuarios.cuentas(), pedidos.activos()) { cuentas, activos ->
+    private val entregadosHoy = flow {
+        val hoy = inicioDelDia(System.currentTimeMillis())
+        emitAll(pedidos.entregadosEntre(hoy, sumarDias(hoy, 1)))
+    }
+
+    val uiState = combine(
+        usuarios.cuentas(), pedidos.activos(), entregadosHoy
+    ) { cuentas, activos, entregados ->
         RepartidoresUiState(
             cargando = false,
             filas = cuentas.sortedBy { it.nombre.lowercase() }.map { cuenta ->
                 val suyos = activos.filter { it.repartidorId == cuenta.id }
+                val hechos = entregados.filter { it.repartidorId == cuenta.id }
                 FilaRepartidor(
                     cuenta,
                     pendientes = suyos.size,
-                    enCamino = suyos.any { it.estado == EstadoPedido.EN_CAMINO }
+                    enCamino = suyos.any { it.estado == EstadoPedido.EN_CAMINO },
+                    entregas = hechos.size,
+                    efectivo = hechos
+                        .filter { it.pagado && it.formaPago == FormaPago.EFECTIVO }
+                        .sumOf { it.total },
+                    faltaPago = hechos.filter { !it.pagado }.sumOf { it.total }
                 )
             }
         )
@@ -56,7 +84,38 @@ class RepartidoresViewModel(
     private val _alta = MutableStateFlow(AltaUiState())
     val alta = _alta.asStateFlow()
 
-    fun crear(nombre: String, usuario: String, contrasena: String) {
+    private val _clave = MutableStateFlow(ClaveUiState())
+    val clave = _clave.asStateFlow()
+
+    fun cambiarClave(id: String, nueva: String) {
+        if (_clave.value.guardando) return
+        if (nueva.length < 6) {
+            _clave.value = ClaveUiState(error = "La contraseña necesita al menos 6 caracteres")
+            return
+        }
+        _clave.value = ClaveUiState(guardando = true)
+        viewModelScope.launch {
+            val cambiada = try {
+                avisos.cambiarClave(id, nueva)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            _clave.value =
+                if (cambiada) ClaveUiState(lista = true)
+                else ClaveUiState(error = "No se pudo cambiar. Revisa tu conexión.")
+        }
+    }
+
+    fun limpiarClave() {
+        if (!_clave.value.guardando) _clave.value = ClaveUiState()
+    }
+
+    fun cambiarTelefono(id: String, telefono: String) =
+        usuarios.cambiarTelefono(id, telefono.trim())
+
+    fun crear(nombre: String, usuario: String, contrasena: String, telefono: String) {
         if (_alta.value.guardando) return
         val nombreLimpio = nombre.trim()
         val usuarioLimpio = usuario.trim().lowercase()
@@ -74,7 +133,7 @@ class RepartidoresViewModel(
         _alta.value = AltaUiState(guardando = true)
         viewModelScope.launch {
             _alta.value = try {
-                usuarios.crear(nombreLimpio, usuarioLimpio, contrasena)
+                usuarios.crear(nombreLimpio, usuarioLimpio, contrasena, telefono.trim())
                 AltaUiState(creado = true)
             } catch (e: CancellationException) {
                 throw e

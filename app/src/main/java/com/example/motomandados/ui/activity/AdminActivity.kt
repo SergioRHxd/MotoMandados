@@ -21,6 +21,12 @@ class AdminActivity : ComponentActivity() {
                         Intent(this, NuevoPedidoActivity::class.java)
                             .putExtra(NuevoPedidoActivity.PEDIDO_ID, id)
                     )
+                },
+                onPedidoCliente = { id ->
+                    startActivity(
+                        Intent(this, NuevoPedidoActivity::class.java)
+                            .putExtra(NuevoPedidoActivity.CLIENTE_ID, id)
+                    )
                 }
             )
         }

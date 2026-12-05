@@ -2,6 +2,7 @@ package com.example.motomandados
 
 import android.app.Application
 import android.widget.Toast
+import kotlinx.coroutines.MainScope
 import com.example.motomandados.data.auth.SesionRepository
 import com.example.motomandados.data.push.Avisos
 import com.example.motomandados.data.push.Notificaciones
@@ -22,6 +23,9 @@ class MotoMandadosApp : Application() {
     }
     val sesiones by lazy { SesionRepository() }
     val avisos by lazy { Avisos() }
+
+    // Trabajo que debe seguir aunque se cierre la pantalla que lo inició
+    val alcance = MainScope()
 
     override fun onCreate() {
         super.onCreate()

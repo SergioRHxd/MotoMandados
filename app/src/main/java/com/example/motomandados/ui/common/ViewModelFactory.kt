@@ -19,7 +19,7 @@ val AppViewModelFactory = viewModelFactory {
     initializer { LoginViewModel(app().sesiones) }
     initializer { AdminViewModel(app().repository, app().avisos) }
     initializer { HistorialViewModel(app().repository) }
-    initializer { NuevoPedidoViewModel(app().repository) }
-    initializer { RepartidoresViewModel(app().usuarios, app().repository) }
+    initializer { NuevoPedidoViewModel(app().repository, app().avisos, app().alcance) }
+    initializer { RepartidoresViewModel(app().usuarios, app().repository, app().avisos) }
     initializer { RepartidorViewModel(app().repository, app().sesiones.uid.orEmpty()) }
 }

@@ -1,5 +1,7 @@
 package com.example.motomandados.ui.admin
 
+import androidx.activity.compose.BackHandler
+import com.example.motomandados.ui.common.IconoDirectorio
 import com.example.motomandados.ui.common.Insignia
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +41,8 @@ private data class Destino(val titulo: String, val icono: ImageVector)
 fun AdminRaiz(
     onSalir: () -> Unit,
     onNuevoPedido: () -> Unit,
-    onEditar: (String) -> Unit
+    onEditar: (String) -> Unit,
+    onPedidoCliente: (String) -> Unit
 ) {
     var pestana by rememberSaveable { mutableIntStateOf(0) }
     val historial: HistorialViewModel = viewModel(factory = AppViewModelFactory)
@@ -47,8 +50,12 @@ fun AdminRaiz(
     val destinos = listOf(
         Destino("Pedidos", IconoLista),
         Destino("Historial", IconoReloj),
-        Destino("Repartidores", IconoPersonas)
+        Destino("Repartidores", IconoPersonas),
+        Destino("Clientes", IconoDirectorio)
     )
+
+    // Atrás regresa a Pedidos antes de salir
+    BackHandler(enabled = pestana != 0) { pestana = 0 }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.weight(1f)) {
@@ -56,7 +63,8 @@ fun AdminRaiz(
                 when (pestana) {
                     0 -> AdminScreen(onNuevoPedido = onNuevoPedido, onEditar = onEditar)
                     1 -> HistorialScreen(historial)
-                    else -> RepartidoresScreen()
+                    2 -> RepartidoresScreen()
+                    else -> ClientesScreen(onPedido = onPedidoCliente)
                 }
             }
         }

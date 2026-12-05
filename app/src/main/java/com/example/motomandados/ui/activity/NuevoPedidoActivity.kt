@@ -10,10 +10,14 @@ class NuevoPedidoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Con id se edita; sin id se crea
         val pedidoId = intent.getStringExtra(PEDIDO_ID)
-        setPantalla { NuevoPedidoScreen(pedidoId = pedidoId, onCerrar = { finish() }) }
+        val clienteId = intent.getStringExtra(CLIENTE_ID)
+        setPantalla {
+            NuevoPedidoScreen(pedidoId = pedidoId, clienteId = clienteId, onCerrar = { finish() })
+        }
     }
 
     companion object {
         const val PEDIDO_ID = "pedidoId"
+        const val CLIENTE_ID = "clienteId"
     }
 }

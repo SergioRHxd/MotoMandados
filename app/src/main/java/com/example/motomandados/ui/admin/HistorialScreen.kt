@@ -242,7 +242,7 @@ private fun FilaPorCobrar(pedido: Pedido, onCobrar: () -> Unit, modifier: Modifi
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pastilla(pedido.formaPago.etiqueta, AmarilloSuave, Cafe)
             Text(
-                "Compra ${pedido.costoCompra.comoPesos()} · Envío ${pedido.costoEnvio.comoPesos()}",
+                "Compra ${pedido.compra.comoPesos()} · Envío ${pedido.costoEnvio.comoPesos()}",
                 fontSize = 12.sp,
                 color = suave,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)

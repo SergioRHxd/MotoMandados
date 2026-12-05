@@ -1,5 +1,16 @@
 package com.example.motomandados.ui.admin
 
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.width
+import com.example.motomandados.data.model.Cuenta
+import com.example.motomandados.ui.common.IconoChat
+import com.example.motomandados.ui.common.comoPesos
+import com.example.motomandados.ui.common.enviarWhatsApp
+import com.example.motomandados.ui.common.llamar
+import com.example.motomandados.ui.theme.Crema
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +85,9 @@ fun RepartidoresScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var nuevo by rememberSaveable { mutableStateOf(false) }
     var porQuitar by rememberSaveable { mutableStateOf<String?>(null) }
+    var abierto by rememberSaveable { mutableStateOf<String?>(null) }
+    var cambiandoClave by rememberSaveable { mutableStateOf<String?>(null) }
+    var cambiandoTelefono by rememberSaveable { mutableStateOf<String?>(null) }
     val (activos, sinAcceso) = state.filas.partition { it.cuenta.activo }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -122,6 +136,7 @@ fun RepartidoresScreen(
                     Tarjeta(
                         fila,
                         onCambiar = { porQuitar = fila.cuenta.id },
+                        onAbrir = { abierto = fila.cuenta.id },
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -133,6 +148,7 @@ fun RepartidoresScreen(
                     Tarjeta(
                         fila,
                         onCambiar = { viewModel.cambiarAcceso(fila.cuenta.id, true) },
+                        onAbrir = { abierto = fila.cuenta.id },
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -154,6 +170,33 @@ fun RepartidoresScreen(
     }
 
     if (nuevo) PanelAlta(viewModel, onCerrar = { nuevo = false })
+
+    state.filas.firstOrNull { it.cuenta.id == abierto }?.let { fila ->
+        PanelRepartidor(
+            fila,
+            onTelefono = { cambiandoTelefono = fila.cuenta.id },
+            onClave = {
+                viewModel.limpiarClave()
+                cambiandoClave = fila.cuenta.id
+            },
+            onCerrar = { abierto = null }
+        )
+    }
+
+    state.filas.firstOrNull { it.cuenta.id == cambiandoTelefono }?.let { fila ->
+        DialogoTelefono(
+            fila.cuenta,
+            onGuardar = {
+                viewModel.cambiarTelefono(fila.cuenta.id, it)
+                cambiandoTelefono = null
+            },
+            onCerrar = { cambiandoTelefono = null }
+        )
+    }
+
+    state.filas.firstOrNull { it.cuenta.id == cambiandoClave }?.let { fila ->
+        DialogoClave(viewModel, fila.cuenta, onCerrar = { cambiandoClave = null })
+    }
 
     state.filas.firstOrNull { it.cuenta.id == porQuitar }?.let { fila ->
         DialogoQuitar(
@@ -178,8 +221,14 @@ private fun Seccion(titulo: String) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Tarjeta(fila: FilaRepartidor, onCambiar: () -> Unit, modifier: Modifier) {
+private fun Tarjeta(
+    fila: FilaRepartidor,
+    onCambiar: () -> Unit,
+    onAbrir: () -> Unit,
+    modifier: Modifier
+) {
     val cuenta = fila.cuenta
     val pedidos = if (fila.pendientes == 1) "1 pedido" else "${fila.pendientes} pedidos"
     val (texto, fondo, color) = when {
@@ -191,6 +240,7 @@ private fun Tarjeta(fila: FilaRepartidor, onCambiar: () -> Unit, modifier: Modif
     val atenuado = Modifier.alpha(if (cuenta.activo) 1f else 0.65f)
 
     Surface(
+        onClick = onAbrir,
         modifier = modifier.fillMaxWidth(),
         color = Blanco,
         shape = RoundedCornerShape(16.dp),
@@ -232,6 +282,14 @@ private fun Tarjeta(fila: FilaRepartidor, onCambiar: () -> Unit, modifier: Modif
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+                if (cuenta.activo) {
+                    Text(
+                        "Hoy: ${fila.entregas} · ${fila.efectivo.comoPesos()} efectivo",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
             Switch(
                 checked = cuenta.activo,
@@ -255,6 +313,7 @@ private fun PanelAlta(viewModel: RepartidoresViewModel, onCerrar: () -> Unit) {
     var nombre by rememberSaveable { mutableStateOf("") }
     var usuario by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
+    var telefono by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(alta.creado) {
         if (alta.creado) {
@@ -282,6 +341,9 @@ private fun PanelAlta(viewModel: RepartidoresViewModel, onCerrar: () -> Unit) {
             Campo("Usuario", usuario, KeyboardOptions(keyboardType = KeyboardType.Email)) {
                 usuario = it
             }
+            Campo("Teléfono (opcional)", telefono, KeyboardOptions(keyboardType = KeyboardType.Phone)) {
+                telefono = it
+            }
             // Visible a propósito: el admin la anota y la comparte
             Campo("Contraseña", contrasena, KeyboardOptions(keyboardType = KeyboardType.Password)) {
                 contrasena = it
@@ -293,7 +355,7 @@ private fun PanelAlta(viewModel: RepartidoresViewModel, onCerrar: () -> Unit) {
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Button(
-                onClick = { viewModel.crear(nombre, usuario, contrasena) },
+                onClick = { viewModel.crear(nombre, usuario, contrasena, telefono) },
                 enabled = !alta.guardando,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Rojo,
@@ -364,3 +426,152 @@ private fun DialogoQuitar(fila: FilaRepartidor, onConfirmar: () -> Unit, onCerra
         }
     )
 }
+
+// Contacto, cifras del día y acciones de un repartidor
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PanelRepartidor(
+    fila: FilaRepartidor,
+    onTelefono: () -> Unit,
+    onClave: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    val cuenta = fila.cuenta
+    val context = LocalContext.current
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    ModalBottomSheet(
+        onDismissRequest = onCerrar,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Crema
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(modifier = Modifier.size(44.dp), color = Amarillo, shape = CircleShape) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            cuenta.nombre.take(1).uppercase(),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(cuenta.nombre, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                    Text("@${cuenta.usuario}", fontSize = 12.sp, color = suave)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        Dato(Icons.Outlined.Phone, "Teléfono", cuenta.telefono.ifBlank { "Sin teléfono" })
+                    }
+                    if (cuenta.telefono.isNotBlank()) {
+                        Redondo(Icons.Outlined.Phone, "Llamar") { context.llamar(cuenta.telefono) }
+                        Spacer(Modifier.width(8.dp))
+                        Redondo(IconoChat, "WhatsApp") { context.enviarWhatsApp(cuenta.telefono) }
+                    }
+                }
+            }
+            Row(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val tercio = Modifier.weight(1f)
+                Cifra("Efectivo", fila.efectivo.comoPesos(), Amarillo, Cafe, tercio)
+                Cifra("Entregas", "${fila.entregas}", Verde, Cafe, tercio)
+                Cifra("Falta pago", fila.faltaPago.comoPesos(), Rojo, Blanco, tercio)
+            }
+            val forma = RoundedCornerShape(10.dp)
+            Button(
+                onClick = onTelefono,
+                shape = forma,
+                colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            ) { Text("Editar teléfono") }
+            Button(onClick = onClave, shape = forma, modifier = Modifier.fillMaxWidth()) {
+                Text("Cambiar contraseña")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogoTelefono(cuenta: Cuenta, onGuardar: (String) -> Unit, onCerrar: () -> Unit) {
+    var telefono by rememberSaveable { mutableStateOf(cuenta.telefono) }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Teléfono de ${cuenta.nombre}") },
+        text = {
+            Campo("Teléfono", telefono, KeyboardOptions(keyboardType = KeyboardType.Phone)) {
+                telefono = it
+            }
+        },
+        confirmButton = { TextButton(onClick = { onGuardar(telefono) }) { Text("Guardar") } },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar", color = CafeSuave) }
+        }
+    )
+}
+
+@Composable
+private fun DialogoClave(viewModel: RepartidoresViewModel, cuenta: Cuenta, onCerrar: () -> Unit) {
+    val estado by viewModel.clave.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var clave by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(estado.lista) {
+        if (estado.lista) {
+            Toast.makeText(context, "Contraseña actualizada", Toast.LENGTH_SHORT).show()
+            viewModel.limpiarClave()
+            onCerrar()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Nueva contraseña") },
+        text = {
+            Column {
+                Text(estado.error ?: "Para ${cuenta.nombre}. Anótala y compártela con él.")
+                Spacer(Modifier.height(10.dp))
+                // Visible a propósito, igual que en el alta
+                Campo(
+                    "Contraseña (mínimo 6)",
+                    clave,
+                    KeyboardOptions(keyboardType = KeyboardType.Password)
+                ) { clave = it }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { viewModel.cambiarClave(cuenta.id, clave) },
+                enabled = !estado.guardando
+            ) { Text(if (estado.guardando) "Guardando…" else "Guardar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar", color = CafeSuave) }
+        }
+    )
+}
+
+@Composable
+private fun Cifra(etiqueta: String, valor: String, fondo: Color, texto: Color, modifier: Modifier) {
+    Surface(modifier = modifier, color = fondo, contentColor = texto, shape = RoundedCornerShape(14.dp)) {
+        Column(
+            Modifier.padding(vertical = 10.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(etiqueta, fontSize = 12.sp, textAlign = TextAlign.Center)
+            Text(valor, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+

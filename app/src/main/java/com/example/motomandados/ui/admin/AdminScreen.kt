@@ -1,5 +1,7 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.ui.platform.LocalContext
+import com.example.motomandados.ui.common.enviarWhatsApp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,6 +82,8 @@ fun AdminScreen(
     var seleccionado by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoAAsignar by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoACancelar by rememberSaveable { mutableStateOf<String?>(null) }
+    val avisoFallido by viewModel.avisoFallido.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var filtro by rememberSaveable { mutableStateOf<EstadoPedido?>(null) }
     val lista = state.pedidos
     val visibles = lista.filter { filtro == null || it.estado == filtro }
@@ -181,6 +185,31 @@ fun AdminScreen(
             },
             onCancelar = { pedidoACancelar = pedido.id },
             onCerrar = { seleccionado = null }
+        )
+    }
+
+    avisoFallido?.let { aviso ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cerrarAviso() },
+            title = { Text("No se envió el aviso") },
+            text = {
+                val hecho = if (aviso.cancelado) "quedó cancelado" else "quedó asignado a ${aviso.repartidor}"
+                val quien = if (aviso.cancelado) "a ${aviso.repartidor} " else ""
+                Text("El pedido sí $hecho, pero ${quien}no le llegó la notificación.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        context.enviarWhatsApp(aviso.telefono, aviso.mensaje)
+                        viewModel.cerrarAviso()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Verde, contentColor = Cafe)
+                ) { Text("Avisar por WhatsApp") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cerrarAviso() }) { Text("Cerrar") }
+            }
         )
     }
 

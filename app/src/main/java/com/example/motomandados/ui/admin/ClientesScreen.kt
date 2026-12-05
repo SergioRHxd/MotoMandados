@@ -1,0 +1,254 @@
+package com.example.motomandados.ui.admin
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.motomandados.data.model.Cliente
+import com.example.motomandados.data.model.buscar
+import com.example.motomandados.ui.common.AppViewModelFactory
+import com.example.motomandados.ui.common.CampoSuave
+import com.example.motomandados.ui.common.EstadoVacio
+import com.example.motomandados.ui.theme.Amarillo
+import com.example.motomandados.ui.theme.Blanco
+import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.Rojo
+
+private const val NUEVO = ""
+
+@Composable
+fun ClientesScreen(
+    onPedido: (String) -> Unit,
+    viewModel: ClientesViewModel = viewModel(factory = AppViewModelFactory)
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var busqueda by rememberSaveable { mutableStateOf("") }
+    // null: cerrado; vacío: alta; id: edición
+    var abierto by rememberSaveable { mutableStateOf<String?>(null) }
+    var porBorrar by rememberSaveable { mutableStateOf<String?>(null) }
+    val visibles = state.clientes.buscar(busqueda)
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        CampoSuave(
+            "Buscar por nombre o teléfono",
+            busqueda,
+            fondo = Blanco,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) { busqueda = it }
+
+        Box(Modifier.weight(1f)) {
+            if (!state.cargando && visibles.isEmpty()) {
+                EstadoVacio(
+                    when {
+                        state.error -> "No se pudieron cargar los clientes."
+                        state.clientes.isEmpty() -> "Todavía no hay clientes."
+                        else -> "Sin coincidencias."
+                    }
+                )
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(visibles, key = { it.id }) { cliente ->
+                    FilaCliente(cliente, Modifier.animateItem()) { abierto = cliente.id }
+                }
+            }
+        }
+
+        Button(
+            onClick = { abierto = NUEVO },
+            colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).height(32.dp),
+            contentPadding = PaddingValues(0.dp)
+        ) { Text("+ Nuevo cliente", fontSize = 14.sp) }
+    }
+
+    abierto?.let { id ->
+        val cliente = state.clientes.firstOrNull { it.id == id }
+        if (id == NUEVO || cliente != null) {
+            PanelCliente(
+                cliente,
+                onGuardar = {
+                    viewModel.guardar(it)
+                    abierto = null
+                },
+                onPedido = {
+                    abierto = null
+                    onPedido(id)
+                },
+                onBorrar = { porBorrar = id },
+                onCerrar = { abierto = null }
+            )
+        }
+    }
+
+    state.clientes.firstOrNull { it.id == porBorrar }?.let { cliente ->
+        AlertDialog(
+            onDismissRequest = { porBorrar = null },
+            title = { Text("¿Borrar a ${cliente.nombre}?") },
+            text = { Text("Sus pedidos anteriores se conservan en el historial.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.borrar(cliente.id)
+                    porBorrar = null
+                    abierto = null
+                }) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { porBorrar = null }) { Text("Cancelar", color = Cafe) }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilaCliente(cliente: Cliente, modifier: Modifier, onClick: () -> Unit) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        color = Blanco,
+        shape = RoundedCornerShape(14.dp),
+        shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).background(Amarillo, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Text(cliente.nombre.take(1).uppercase(), fontWeight = FontWeight.Bold) }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(cliente.nombre, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                if (cliente.telefono.isNotBlank()) {
+                    Text(cliente.telefono, fontSize = 12.sp, color = suave)
+                }
+                if (cliente.direccion.isNotBlank()) {
+                    Text(cliente.direccion, fontSize = 12.sp, color = suave)
+                }
+            }
+            Text("›", fontSize = 20.sp, color = suave)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PanelCliente(
+    cliente: Cliente?,
+    onGuardar: (Cliente) -> Unit,
+    onPedido: () -> Unit,
+    onBorrar: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    var nombre by rememberSaveable(cliente?.id) { mutableStateOf(cliente?.nombre.orEmpty()) }
+    var telefono by rememberSaveable(cliente?.id) { mutableStateOf(cliente?.telefono.orEmpty()) }
+    var direccion by rememberSaveable(cliente?.id) { mutableStateOf(cliente?.direccion.orEmpty()) }
+    var referencias by rememberSaveable(cliente?.id) {
+        mutableStateOf(cliente?.referencias.orEmpty())
+    }
+    val palabras = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+    val frases = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+
+    ModalBottomSheet(
+        onDismissRequest = onCerrar,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Blanco
+    ) {
+        Column(
+            Modifier
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                if (cliente == null) "Nuevo cliente" else "Editar cliente",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium
+            )
+            CampoSuave("Nombre", nombre, teclado = palabras) { nombre = it }
+            CampoSuave(
+                "Teléfono",
+                telefono,
+                teclado = KeyboardOptions(keyboardType = KeyboardType.Phone)
+            ) { telefono = it }
+            CampoSuave("Dirección", direccion, teclado = frases) { direccion = it }
+            CampoSuave("Referencias", referencias, teclado = frases) { referencias = it }
+
+            val forma = RoundedCornerShape(10.dp)
+            Button(
+                onClick = {
+                    onGuardar(
+                        Cliente(
+                            id = cliente?.id.orEmpty(),
+                            nombre = nombre.trim(),
+                            telefono = telefono.trim(),
+                            direccion = direccion.trim(),
+                            referencias = referencias.trim()
+                        )
+                    )
+                },
+                enabled = nombre.isNotBlank(),
+                shape = forma,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+            ) { Text(if (cliente == null) "Guardar cliente" else "Guardar cambios") }
+            if (cliente != null) {
+                Button(
+                    onClick = onPedido,
+                    shape = forma,
+                    colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Nuevo pedido para ${cliente.nombre.substringBefore(' ')}") }
+                TextButton(
+                    onClick = onBorrar,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Rojo),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Borrar cliente") }
+            }
+        }
+    }
+}

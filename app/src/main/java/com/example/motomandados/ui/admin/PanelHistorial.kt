@@ -136,7 +136,7 @@ internal fun PanelHistorial(
                             color = suave
                         )
                         Text(
-                            "Compra ${pedido.costoCompra.comoPesos()} · " +
+                            "Compra ${pedido.compra.comoPesos()} · " +
                                 "Envío ${pedido.costoEnvio.comoPesos()}",
                             fontSize = 12.sp
                         )

@@ -40,4 +40,12 @@ val IconoDerecha by lazy { trazo("derecha", "M9 5l7 7-7 7") }
 
 val IconoCheck by lazy { trazo("check", "M5 12.5l4.5 4.5L19 7.5") }
 
+val IconoDirectorio by lazy {
+    trazo(
+        "directorio",
+        "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" +
+            "M12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 17c0-3 8-3 8 0"
+    )
+}
+
 val IconoBandera by lazy { trazo("bandera", "M5 21V4h11l-2 4 2 4H5") }

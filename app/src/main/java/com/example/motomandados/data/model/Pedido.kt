@@ -27,7 +27,7 @@ enum class FormaPago(val etiqueta: String) {
     TRANSFERENCIA("Transferencia")
 }
 
-data class Repartidor(val id: String, val nombre: String)
+data class Repartidor(val id: String, val nombre: String, val telefono: String = "")
 
 data class Pedido(
     val id: String = "",
@@ -51,7 +51,12 @@ data class Pedido(
     val canceladoEn: Long = 0,
     val asignadoEn: Long = 0,
     val enCaminoEn: Long = 0,
-    val motivoCancelacion: String = ""
+    val motivoCancelacion: String = "",
+    // Lo que el repartidor pagó en la tienda y el turno con que lo pagó
+    val compraPagada: Long? = null,
+    val turnoId: String? = null
 ) {
-    val total: Long get() = costoCompra + costoEnvio
+    // El monto real sustituye al estimado en cuanto existe
+    val compra: Long get() = compraPagada ?: costoCompra
+    val total: Long get() = compra + costoEnvio
 }

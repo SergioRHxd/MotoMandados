@@ -33,7 +33,8 @@ class PushService : FirebaseMessagingService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notificacion = NotificationCompat.Builder(this, Notificaciones.CANAL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notificacion)
+            .setColor(ContextCompat.getColor(this, R.color.rojo))
             .setContentTitle(aviso.title)
             .setContentText(aviso.body)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

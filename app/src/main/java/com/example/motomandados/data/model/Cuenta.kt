@@ -5,5 +5,6 @@ data class Cuenta(
     val id: String,
     val nombre: String,
     val usuario: String,
-    val activo: Boolean
+    val activo: Boolean,
+    val telefono: String = ""
 )

@@ -1,10 +1,15 @@
 package com.example.motomandados.data.repository
 
+import com.example.motomandados.data.model.ClienteFrecuente
 import com.example.motomandados.data.model.EstadoPedido
 import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.model.Repartidor
 import com.example.motomandados.data.model.TipoPedido
+import com.example.motomandados.data.model.Turno
+import com.example.motomandados.data.model.claveDia
+import com.example.motomandados.data.model.idTurno
+import com.google.firebase.firestore.DocumentReference
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -23,6 +28,7 @@ class PedidoRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
     private val pedidos = db.collection("pedidos")
+    private val turnos = db.collection("turnos")
 
     fun activos(): Flow<List<Pedido>> = observar(
         pedidos.whereIn(
@@ -51,6 +57,9 @@ class PedidoRepository(
 
     fun canceladosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("canceladoEn", desde, hasta)
 
+    // Pedidos que salieron en camino (compra pagada) en el rango
+    fun compradosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("enCaminoEn", desde, hasta)
+
     // Rango [desde, hasta) sobre un solo campo: no requiere índice compuesto
     private fun entre(campo: String, desde: Long, hasta: Long): Flow<List<Pedido>> = observar(
         pedidos
@@ -65,14 +74,75 @@ class PedidoRepository(
         else Repartidor(doc.id, doc.getString("nombre").orEmpty())
     }
 
+    fun turno(id: String): Flow<Turno?> = callbackFlow {
+        val registro = turnos.document(id).addSnapshotListener { doc, error ->
+            if (error != null) close(error)
+            else trySend(doc?.takeIf { it.exists() }?.aTurno())
+        }
+        awaitClose { registro.remove() }
+    }
+
+    fun turnosDelDia(ms: Long): Flow<List<Turno>> =
+        observar(turnos.whereEqualTo("dia", claveDia(ms))) { it.aTurno() }
+
+    // Abre o corrige la caja de hoy; se usará desde Repartidores
+    fun abrirTurno(repartidor: Repartidor, cajaInicial: Long): Task<Void> =
+        turnos.document(idTurno(repartidor.id)).set(
+            mapOf(
+                "repartidorId" to repartidor.id,
+                "repartidorNombre" to repartidor.nombre,
+                "dia" to claveDia(System.currentTimeMillis()),
+                "cajaInicial" to cajaInicial,
+                "abiertoEn" to FieldValue.serverTimestamp()
+            )
+        ).vigilar()
+
+    // Directorio a partir de los pedidos más recientes; un cliente por teléfono o nombre
+    suspend fun clientesRecientes(): List<ClienteFrecuente> =
+        pedidos.orderBy("creadoEn", Query.Direction.DESCENDING).limit(300).get().await()
+            .documents
+            .mapNotNull { doc ->
+                val nombre = doc.getString("cliente").orEmpty().trim()
+                if (nombre.isEmpty()) null
+                else ClienteFrecuente(
+                    nombre = nombre,
+                    telefono = doc.getString("telefono").orEmpty(),
+                    direccion = doc.getString("direccion").orEmpty(),
+                    referencias = doc.getString("referencias").orEmpty()
+                )
+            }
+            .distinctBy { it.telefono.filter(Char::isDigit).ifEmpty { it.nombre.lowercase() } }
+
     suspend fun obtener(id: String): Pedido? = pedidos.document(id).get().await().aPedido()
 
-    fun agregar(pedido: Pedido) {
-        pedidos.add(
-            datos(pedido) + mapOf(
+    suspend fun obtenerCliente(id: String): ClienteFrecuente? {
+        val doc = db.collection("clientes").document(id).get().await()
+        if (!doc.exists()) return null
+        val nombre = doc.getString("nombre").orEmpty().trim()
+        if (nombre.isEmpty()) return null
+        return ClienteFrecuente(
+            nombre = nombre,
+            telefono = doc.getString("telefono").orEmpty(),
+            direccion = doc.getString("direccion").orEmpty(),
+            referencias = doc.getString("referencias").orEmpty()
+        )
+    }
+
+    // Con repartidor el pedido nace asignado
+    fun agregar(pedido: Pedido, repartidor: Repartidor? = null): Task<DocumentReference> {
+        val asignacion: Map<String, Any?> =
+            if (repartidor == null) mapOf(
                 "estado" to EstadoPedido.SIN_ASIGNAR.name,
                 "repartidorId" to null,
-                "repartidorNombre" to null,
+                "repartidorNombre" to null
+            ) else mapOf(
+                "estado" to EstadoPedido.ASIGNADO.name,
+                "repartidorId" to repartidor.id,
+                "repartidorNombre" to repartidor.nombre,
+                "asignadoEn" to FieldValue.serverTimestamp()
+            )
+        return pedidos.add(
+            datos(pedido) + asignacion + mapOf(
                 "pagado" to false,
                 "creadoEn" to FieldValue.serverTimestamp()
             )
@@ -112,16 +182,21 @@ class PedidoRepository(
                 "repartidorId" to repartidor.id,
                 "repartidorNombre" to repartidor.nombre,
                 "estado" to EstadoPedido.ASIGNADO.name,
-                "asignadoEn" to FieldValue.serverTimestamp()
+                "asignadoEn" to FieldValue.serverTimestamp(),
+                // La compra la hará el nuevo repartidor con su caja
+                "compraPagada" to FieldValue.delete(),
+                "turnoId" to FieldValue.delete()
             )
         ).vigilar()
 
     // Las reglas de Firestore rechazan saltos de estado
-    fun salirEnCamino(id: String) {
+    fun salirEnCamino(id: String, compraPagada: Long, turnoId: String) {
         pedidos.document(id).update(
             mapOf(
                 "estado" to EstadoPedido.EN_CAMINO.name,
-                "enCaminoEn" to FieldValue.serverTimestamp()
+                "enCaminoEn" to FieldValue.serverTimestamp(),
+                "compraPagada" to compraPagada,
+                "turnoId" to turnoId
             )
         ).vigilar()
     }
@@ -183,9 +258,19 @@ class PedidoRepository(
             canceladoEn = marca("canceladoEn"),
             asignadoEn = marca("asignadoEn"),
             enCaminoEn = marca("enCaminoEn"),
-            motivoCancelacion = getString("motivoCancelacion").orEmpty()
+            motivoCancelacion = getString("motivoCancelacion").orEmpty(),
+            compraPagada = getLong("compraPagada"),
+            turnoId = getString("turnoId")
         )
     }
+
+    private fun DocumentSnapshot.aTurno(): Turno = Turno(
+        id = id,
+        repartidorId = getString("repartidorId").orEmpty(),
+        repartidorNombre = getString("repartidorNombre").orEmpty(),
+        dia = getString("dia").orEmpty(),
+        cajaInicial = getLong("cajaInicial") ?: 0
+    )
 
     private fun DocumentSnapshot.marca(campo: String): Long =
         getTimestamp(campo, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0

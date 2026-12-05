@@ -123,7 +123,7 @@ fun PanelPedido(
                             color = suave
                         )
                         Text(
-                            "Compra ${pedido.costoCompra.comoPesos()} · " +
+                            "Compra ${pedido.compra.comoPesos()} · " +
                                 "Envío ${pedido.costoEnvio.comoPesos()}",
                             fontSize = 12.sp
                         )
@@ -176,7 +176,7 @@ fun PanelPedido(
 private fun resumenCobro(pedido: Pedido): String {
     val forma = if (pedido.formaPago == FormaPago.EFECTIVO) "en efectivo" else "por transferencia"
     return "Hola ${pedido.cliente}, este es el total de tu pedido:\n" +
-        "Compra: ${pedido.costoCompra.comoPesos()}\n" +
+        "Compra: ${pedido.compra.comoPesos()}\n" +
         "Envío: ${pedido.costoEnvio.comoPesos()}\n" +
         "Total: ${pedido.total.comoPesos()}\n" +
         "Pago $forma."

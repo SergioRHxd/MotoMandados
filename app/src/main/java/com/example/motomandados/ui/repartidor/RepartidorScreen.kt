@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -48,7 +50,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,12 +60,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,9 +85,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.motomandados.data.model.EstadoPedido
 import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.model.Pedido
+import com.example.motomandados.data.model.ResumenCaja
 import com.example.motomandados.ui.common.AppViewModelFactory
 import com.example.motomandados.ui.common.EstadoVacio
 import com.example.motomandados.ui.common.IconoChat
+import com.example.motomandados.ui.common.aCentavos
+import com.example.motomandados.ui.common.comoCampo
 import com.example.motomandados.ui.common.comoPesos
 import com.example.motomandados.ui.common.enviarWhatsApp
 import com.example.motomandados.ui.common.llamar
@@ -82,17 +98,20 @@ import com.example.motomandados.ui.common.verEnMapa
 import com.example.motomandados.ui.theme.Amarillo
 import com.example.motomandados.ui.theme.Blanco
 import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.CafeSuave
 import com.example.motomandados.ui.theme.GrisCalido
 import com.example.motomandados.ui.theme.Rojo
 import com.example.motomandados.ui.theme.Verde
 
 private val Salvia = Color(0xFFF1F5E7)
 private val AmarilloSuave = Color(0xFFFDF2BC)
+private val VerdeSuave = Color(0xFFEAF3DF)
 
 @Composable
 fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppViewModelFactory)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var porCobrar by rememberSaveable { mutableStateOf<String?>(null) }
+    var porSalir by rememberSaveable { mutableStateOf<String?>(null) }
     var elegido by rememberSaveable { mutableStateOf<String?>(null) }
     var tocado by rememberSaveable { mutableStateOf(false) }
     // Hasta que se toca algo, se abre solo el pedido que va en camino
@@ -101,18 +120,40 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
         else state.pedidos.firstOrNull { it.estado == EstadoPedido.EN_CAMINO }?.id
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        if (!state.cargando && state.pedidos.isEmpty()) {
-            EstadoVacio(
-                if (state.error) "No se pudieron cargar los pedidos."
-                else "Sin pedidos asignados por ahora."
-            )
-        }
         // Las tarjetas se reacomodan y desvanecen al entregar
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item(key = "caja") { TarjetaCaja(state.caja) }
+            item(key = "titulo") {
+                Row(Modifier.padding(start = 2.dp, top = 4.dp)) {
+                    Text(
+                        "Pedidos",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Rojo,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "${state.entregadosHoy} " +
+                            (if (state.entregadosHoy == 1) "entregado" else "entregados") +
+                            " · ${state.pedidos.size} " +
+                            (if (state.pedidos.size == 1) "pendiente" else "pendientes"),
+                        fontSize = 12.sp,
+                        color = CafeSuave
+                    )
+                }
+            }
+            if (!state.cargando && state.pedidos.isEmpty()) {
+                item(key = "vacio") {
+                    EstadoVacio(
+                        if (state.error) "No se pudieron cargar los pedidos."
+                        else "Sin pedidos asignados por ahora."
+                    )
+                }
+            }
             items(state.pedidos, key = { it.id }) { pedido ->
                 DetallePedido(
                     pedido,
@@ -122,9 +163,10 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
                         elegido = if (abierto == pedido.id) null else pedido.id
                     },
                     onAccion = {
-                        when {
-                            pedido.estado != EstadoPedido.EN_CAMINO -> viewModel.avanzar(pedido)
-                            else -> porCobrar = pedido.id
+                        when (pedido.estado) {
+                            EstadoPedido.ASIGNADO -> porSalir = pedido.id
+                            EstadoPedido.EN_CAMINO -> porCobrar = pedido.id
+                            else -> Unit
                         }
                     },
                     modifier = Modifier.animateItem()
@@ -137,11 +179,24 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
     state.pedidos.firstOrNull { it.id == porCobrar }?.let { pedido ->
         PanelCobro(
             pedido,
+            enMano = state.caja.enMano,
             onEntregar = { pagado ->
                 porCobrar = null
                 viewModel.entregar(pedido, pagado)
             },
             onCerrar = { porCobrar = null }
+        )
+    }
+
+    state.pedidos.firstOrNull { it.id == porSalir }?.let { pedido ->
+        PanelSalida(
+            pedido,
+            enMano = state.caja.enMano,
+            onSalir = { pagado ->
+                porSalir = null
+                viewModel.salirEnCamino(pedido, pagado)
+            },
+            onCerrar = { porSalir = null }
         )
     }
 }
@@ -158,6 +213,8 @@ private fun DetallePedido(
     val context = LocalContext.current
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val enCamino = pedido.estado == EstadoPedido.EN_CAMINO
+    // Asignado y sin compra registrada: los importes son estimados
+    val porComprar = pedido.estado == EstadoPedido.ASIGNADO && pedido.compraPagada == null
     val fondoEstado by animateColorAsState(
         if (enCamino) Verde else Amarillo, tween(400), label = "estado"
     )
@@ -186,7 +243,11 @@ private fun DetallePedido(
                         modifier = Modifier.padding(start = 8.dp).weight(1f)
                     )
                     if (pedido.total > 0) {
-                        Text(pedido.total.comoPesos(), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            if (porComprar) "~" + pedido.total.corto() else pedido.total.comoPesos(),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
                 Row(
@@ -218,6 +279,20 @@ private fun DetallePedido(
                         tint = suave,
                         modifier = Modifier.rotate(giro)
                     )
+                }
+                if (porComprar && pedido.costoCompra > 0) {
+                    Surface(
+                        color = AmarilloSuave,
+                        shape = CircleShape,
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Text(
+                            "Lleva ~${pedido.costoCompra.corto()} para la compra",
+                            fontSize = 11.sp,
+                            color = CafeSuave,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
             AnimatedVisibility(
@@ -306,7 +381,8 @@ private fun Ticket(pedido: Pedido) {
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
         )
     }
-    listOf("Compra" to pedido.costoCompra, "Envío" to pedido.costoEnvio).forEach { (nombre, valor) ->
+    val compra = if (pedido.compraPagada != null) "Pagaste en tienda" else "Compra aprox."
+    listOf(compra to pedido.compra, "Envío" to pedido.costoEnvio).forEach { (nombre, valor) ->
         Row {
             Text(nombre, fontSize = 12.sp, color = suave, modifier = Modifier.weight(1f))
             Text(valor.comoPesos(), fontSize = 12.sp, color = suave)
@@ -354,7 +430,12 @@ private fun BotonAccion(enCamino: Boolean, onClick: () -> Unit) {
 // Confirma el cobro antes de cerrar el pedido
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PanelCobro(pedido: Pedido, onEntregar: (Boolean) -> Unit, onCerrar: () -> Unit) {
+private fun PanelCobro(
+    pedido: Pedido,
+    enMano: Long,
+    onEntregar: (Boolean) -> Unit,
+    onCerrar: () -> Unit
+) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val forma = RoundedCornerShape(14.dp)
     ModalBottomSheet(
@@ -370,11 +451,20 @@ private fun PanelCobro(pedido: Pedido, onEntregar: (Boolean) -> Unit, onCerrar: 
             Text(pedido.total.comoPesos(), fontSize = 48.sp, fontWeight = FontWeight.Light)
             Surface(color = AmarilloSuave, shape = CircleShape) {
                 Text(
-                    "${pedido.formaPago.etiqueta} · Compra ${pedido.costoCompra.comoPesos()} + " +
+                    "${pedido.formaPago.etiqueta} · Compra ${pedido.compra.comoPesos()} + " +
                         "Envío ${pedido.costoEnvio.comoPesos()}",
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+            // Solo el efectivo entra a su caja
+            if (pedido.formaPago == FormaPago.EFECTIVO) {
+                Text(
+                    "Tu caja: ${enMano.comoPesos()} → ${(enMano + pedido.total).comoPesos()}",
+                    fontSize = 12.sp,
+                    color = suave,
+                    modifier = Modifier.padding(top = 10.dp)
                 )
             }
             Button(
@@ -400,3 +490,178 @@ private fun PanelCobro(pedido: Pedido, onEntregar: (Boolean) -> Unit, onCerrar: 
         }
     }
 }
+
+// Dinero que trae el repartidor y cómo se llegó a esa cifra
+@Composable
+private fun TarjetaCaja(caja: ResumenCaja) {
+    Surface(
+        color = Blanco,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Dinero en mano", fontSize = 13.sp, color = CafeSuave)
+            AnimatedContent(targetState = caja.enMano, label = "enMano") {
+                Text(it.comoPesos(), fontSize = 40.sp, fontWeight = FontWeight.Light)
+            }
+            Linea("Caja inicial", if (caja.conCaja) caja.cajaInicial.comoPesos() else "sin asignar")
+            Linea("Compras pagadas", "− ${caja.compras.comoPesos()}")
+            Linea("Cobrado", "+ ${caja.cobrado.comoPesos()}")
+            Row(
+                Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Mini("Por cobrar", caja.porCobrar, AmarilloSuave, Modifier.weight(1f))
+                Mini("Envíos del día", caja.envios, VerdeSuave, Modifier.weight(1f))
+            }
+            Row(Modifier.padding(top = 10.dp)) {
+                Text(
+                    "Al cerrar entregas",
+                    fontSize = 13.sp,
+                    color = CafeSuave,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(caja.alCerrar.comoPesos(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Linea(nombre: String, valor: String) {
+    Row(Modifier.padding(top = 3.dp)) {
+        Text(nombre, fontSize = 13.sp, color = CafeSuave, modifier = Modifier.weight(1f))
+        Text(valor, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Mini(nombre: String, valor: Long, fondo: Color, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(fondo)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(nombre, fontSize = 11.sp, color = CafeSuave)
+        Text(valor.comoPesos(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// Registra lo que realmente pagó en la tienda antes de salir
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PanelSalida(
+    pedido: Pedido,
+    enMano: Long,
+    onSalir: (Long) -> Unit,
+    onCerrar: () -> Unit
+) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    val inicial = pedido.costoCompra.comoCampo()
+    // El estimado llega seleccionado para reemplazarlo con solo escribir
+    var monto by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(inicial, TextRange(0, inicial.length)))
+    }
+    val pagado = monto.text.aCentavos()
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(Unit) { foco.requestFocus() }
+
+    ModalBottomSheet(
+        onDismissRequest = onCerrar,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Blanco
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("¿Cuánto pagaste en la tienda?", fontSize = 13.sp, color = suave)
+            Text("${pedido.cliente} · ${pedido.tipo.etiqueta}", fontSize = 12.sp, color = suave)
+            BasicTextField(
+                value = monto,
+                onValueChange = { monto = it },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                textStyle = TextStyle(
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.Light,
+                    color = Cafe,
+                    textAlign = TextAlign.Center
+                ),
+                modifier = Modifier.padding(top = 10.dp).width(220.dp).focusRequester(foco),
+                decorationBox = { campo ->
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("$", fontSize = 44.sp, fontWeight = FontWeight.Light)
+                            Box(Modifier.weight(1f)) { campo() }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (pagado == null) GrisCalido else Rojo)
+                        )
+                    }
+                }
+            )
+            if (pedido.costoCompra > 0) {
+                Text(
+                    "Estimado por el admin: ${pedido.costoCompra.comoPesos()}",
+                    fontSize = 12.sp,
+                    color = suave,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            Row(
+                Modifier.padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(color = GrisCalido, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        "En mano ${enMano.comoPesos()}",
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+                Text("→", fontSize = 13.sp)
+                Surface(color = AmarilloSuave, shape = RoundedCornerShape(12.dp)) {
+                    Text(
+                        (enMano - (pagado ?: 0)).comoPesos(),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+            Text(
+                buildAnnotatedString {
+                    append("Cobrarás ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Medium)) {
+                        append(((pagado ?: 0) + pedido.costoEnvio).comoPesos())
+                    }
+                    withStyle(SpanStyle(color = suave)) {
+                        append(" (compra + envío ${pedido.costoEnvio.corto()})")
+                    }
+                },
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            Button(
+                onClick = { pagado?.let(onSalir) },
+                enabled = pagado != null,
+                colors = ButtonDefaults.buttonColors(containerColor = Verde, contentColor = Cafe),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp).height(48.dp)
+            ) { Text("Compré, salir en camino  →") }
+            TextButton(
+                onClick = onCerrar,
+                colors = ButtonDefaults.textButtonColors(contentColor = suave)
+            ) { Text("Cancelar") }
+        }
+    }
+}
+
+private fun Long.corto(): String = comoPesos().removeSuffix(".00")

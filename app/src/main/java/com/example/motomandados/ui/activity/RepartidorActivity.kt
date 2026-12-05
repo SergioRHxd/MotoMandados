@@ -25,7 +25,7 @@ class RepartidorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prepararAvisos()
         setPantalla {
-            ConCerrarSesion("Tus pedidos", onSalir = { cerrarSesion() }) { RepartidorScreen() }
+            ConCerrarSesion("Mi día", onSalir = { cerrarSesion() }) { RepartidorScreen() }
         }
     }
 
