@@ -4,7 +4,9 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.motomandados.data.model.ClienteFrecuente
+import com.example.motomandados.data.model.Cliente
+import com.example.motomandados.data.model.buscar
 import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.model.ResumenCaja
@@ -78,7 +81,6 @@ import com.example.motomandados.ui.theme.CafeSuave
 import com.example.motomandados.ui.theme.GrisCalido
 import com.example.motomandados.ui.theme.Rojo
 import com.example.motomandados.ui.theme.Verde
-import java.text.Normalizer
 
 private val AmarilloSuave = Color(0xFFFDF2BC)
 private val VerdeTexto = Color(0xFF5D7F2E)
@@ -92,7 +94,6 @@ fun NuevoPedidoScreen(
 ) {
     val context = LocalContext.current
     val original by viewModel.original.collectAsStateWithLifecycle()
-    val clienteInicial by viewModel.clienteInicial.collectAsStateWithLifecycle()
     var tipo by rememberSaveable { mutableStateOf(TipoPedido.ABARROTES) }
     var cliente by rememberSaveable { mutableStateOf("") }
     var telefono by rememberSaveable { mutableStateOf("") }
@@ -106,13 +107,47 @@ fun NuevoPedidoScreen(
     var repartidorId by rememberSaveable { mutableStateOf<String?>(null) }
     val clientes by viewModel.clientes.collectAsStateWithLifecycle()
     val cajas by viewModel.cajas.collectAsStateWithLifecycle()
+    // Campo donde se muestran sugerencias
+    var buscando by rememberSaveable { mutableStateOf<String?>(null) }
+    var precargado by rememberSaveable { mutableStateOf(false) }
+    var descartar by rememberSaveable { mutableStateOf(false) }
+    // Datos de partida, para saber si hubo cambios
+    var inicial by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun actual() = listOf(
+        tipo.name, cliente, telefono, direccion, referencias, detalle, compra, envio,
+        formaPago.name, repartidorId.orEmpty()
+    ).joinToString("|")
+
+    fun llenar(elegido: Cliente) {
+        cliente = elegido.nombre
+        telefono = elegido.telefono
+        direccion = elegido.direccion
+        referencias = elegido.referencias
+        buscando = null
+    }
+
+    fun salir() {
+        if (inicial != null && inicial != actual()) descartar = true else onCerrar()
+    }
+
+    BackHandler { salir() }
 
     fun avisar(mensaje: String) = Toast.makeText(context, mensaje, Toast.LENGTH_SHORT).show()
 
-    LaunchedEffect(pedidoId, clienteId) {
-        pedidoId?.let(viewModel::cargar)
-        if (pedidoId == null && clienteId != null) {
-            viewModel.cargarCliente(clienteId)
+    LaunchedEffect(pedidoId) { pedidoId?.let(viewModel::cargar) }
+
+    LaunchedEffect(Unit) {
+        if (inicial == null && pedidoId == null && clienteId == null) inicial = actual()
+    }
+
+    // Al llegar desde el directorio
+    LaunchedEffect(clientes) {
+        if (precargado || clienteId == null) return@LaunchedEffect
+        clientes.firstOrNull { it.id == clienteId }?.let {
+            llenar(it)
+            precargado = true
+            inicial = actual()
         }
     }
 
@@ -130,16 +165,7 @@ fun NuevoPedidoScreen(
         envio = pedido.costoEnvio.comoCampo()
         formaPago = pedido.formaPago
         rellenado = true
-    }
-
-    LaunchedEffect(clienteInicial) {
-        val clienteSelec = clienteInicial ?: return@LaunchedEffect
-        if (rellenado) return@LaunchedEffect
-        cliente = clienteSelec.nombre
-        telefono = clienteSelec.telefono
-        direccion = clienteSelec.direccion
-        referencias = clienteSelec.referencias
-        rellenado = true
+        inicial = actual()
     }
 
     LaunchedEffect(Unit) {
@@ -154,25 +180,16 @@ fun NuevoPedidoScreen(
     val total = (centavosCompra ?: 0) + (centavosEnvio ?: 0)
     val listo = pedidoId == null || rellenado
 
-    // Hasta dos clientes anteriores que coinciden con lo escrito
-    val sugerencias = remember(cliente, telefono, clientes) {
-        val buscado = cliente.normalizado()
-        val digitos = cliente.filter(Char::isDigit)
-        if (pedidoId != null || buscado.length < 2) emptyList()
-        else clientes
-            .filter {
-                it.nombre.normalizado().contains(buscado) ||
-                    (digitos.length >= 3 && it.telefono.filter(Char::isDigit).contains(digitos))
-            }
-            .filterNot { it.nombre.normalizado() == buscado && it.telefono == telefono.trim() }
+    // Hasta dos clientes del directorio que coinciden con el campo que se escribe
+    val sugerencias = remember(buscando, cliente, telefono, clientes) {
+        when {
+            pedidoId != null -> emptyList()
+            buscando == "nombre" && cliente.trim().length >= 2 -> clientes.buscar(cliente)
+            buscando == "telefono" && telefono.count { it.isDigit() } >= 3 -> clientes.buscar(telefono)
+            else -> emptyList()
+        }
+            .filterNot { it.nombre == cliente.trim() && it.telefono == telefono.trim() }
             .take(2)
-    }
-
-    fun usar(elegido: ClienteFrecuente) {
-        cliente = elegido.nombre
-        telefono = elegido.telefono
-        direccion = elegido.direccion
-        referencias = elegido.referencias
     }
 
     fun guardar() {
@@ -211,7 +228,7 @@ fun NuevoPedidoScreen(
                 modifier = Modifier.weight(1f)
             )
             TextButton(
-                onClick = onCerrar,
+                onClick = { salir() },
                 colors = ButtonDefaults.textButtonColors(contentColor = CafeSuave)
             ) { Text("Cerrar", fontSize = 13.sp) }
         }
@@ -234,13 +251,20 @@ fun NuevoPedidoScreen(
             }
             Seccion("Cliente") {
                 val sangria = Modifier.padding(start = 58.dp, end = 14.dp)
-                Campo("Nombre", cliente, icono = Icons.Outlined.Person) { cliente = it }
-                sugerencias.forEach { sugerido ->
-                    Sugerencia(sugerido) { usar(sugerido) }
+                Campo("Nombre", cliente, icono = Icons.Outlined.Person) {
+                    cliente = it
+                    buscando = "nombre"
+                }
+                if (buscando == "nombre") {
+                    sugerencias.forEach { sugerido -> Sugerencia(sugerido) { llenar(sugerido) } }
                 }
                 HorizontalDivider(sangria, color = GrisCalido)
                 Campo("Teléfono", telefono, KeyboardType.Phone, icono = Icons.Outlined.Phone) {
                     telefono = it
+                    buscando = "telefono"
+                }
+                if (buscando == "telefono") {
+                    sugerencias.forEach { sugerido -> Sugerencia(sugerido) { llenar(sugerido) } }
                 }
                 HorizontalDivider(sangria, color = GrisCalido)
                 Campo("Dirección", direccion, icono = Icons.Outlined.Place) { direccion = it }
@@ -248,6 +272,15 @@ fun NuevoPedidoScreen(
                 Campo("Referencias (opcional)", referencias, icono = IconoBandera) {
                     referencias = it
                 }
+            }
+            if (pedidoId == null) {
+                Text(
+                    "Al elegir uno se llenan sus datos. Los clientes nuevos se guardan solos " +
+                        "al guardar el pedido.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp, start = 2.dp)
+                )
             }
             Seccion("Pedido") {
                 Campo("¿Qué pidió? ¿Dónde se compra?", detalle) { detalle = it }
@@ -335,6 +368,20 @@ fun NuevoPedidoScreen(
                 }
             }
         }
+    }
+
+    if (descartar) {
+        AlertDialog(
+            onDismissRequest = { descartar = false },
+            title = { Text(if (pedidoId == null) "¿Descartar pedido?" else "¿Descartar cambios?") },
+            text = { Text("Se perderá lo que escribiste.") },
+            confirmButton = { TextButton(onClick = onCerrar) { Text("Descartar") } },
+            dismissButton = {
+                TextButton(onClick = { descartar = false }) {
+                    Text("Seguir editando", color = CafeSuave)
+                }
+            }
+        )
     }
 }
 
@@ -425,7 +472,7 @@ private fun IconoCampo(icono: ImageVector) {
 }
 
 @Composable
-private fun Sugerencia(cliente: ClienteFrecuente, onUsar: () -> Unit) {
+private fun Sugerencia(cliente: Cliente, onUsar: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -482,6 +529,3 @@ private fun OpcionRepartidor(
 
 private fun Long.corto(): String = comoPesos().removeSuffix(".00")
 
-// Minúsculas y sin acentos para comparar nombres
-private fun String.normalizado(): String =
-    Normalizer.normalize(trim().lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")

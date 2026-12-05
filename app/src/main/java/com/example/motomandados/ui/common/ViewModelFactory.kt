@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.motomandados.MotoMandadosApp
 import com.example.motomandados.ui.admin.AdminViewModel
+import com.example.motomandados.ui.admin.ClientesViewModel
 import com.example.motomandados.ui.admin.HistorialViewModel
 import com.example.motomandados.ui.admin.NuevoPedidoViewModel
 import com.example.motomandados.ui.admin.RepartidoresViewModel
@@ -19,7 +20,10 @@ val AppViewModelFactory = viewModelFactory {
     initializer { LoginViewModel(app().sesiones) }
     initializer { AdminViewModel(app().repository, app().avisos) }
     initializer { HistorialViewModel(app().repository) }
-    initializer { NuevoPedidoViewModel(app().repository, app().avisos, app().alcance) }
+    initializer { ClientesViewModel(app().clientes) }
+    initializer {
+        NuevoPedidoViewModel(app().repository, app().clientes, app().avisos, app().alcance)
+    }
     initializer { RepartidoresViewModel(app().usuarios, app().repository, app().avisos) }
     initializer { RepartidorViewModel(app().repository, app().sesiones.uid.orEmpty()) }
 }

@@ -10,14 +10,22 @@ service cloud.firestore {
     function cambios() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
-    function avance(de, a, marca) {
-      return resource.data.estado == de
-        && request.resource.data.estado == a
-        && request.resource.data[marca] == request.time
-        && cambios().hasOnly(['estado', marca]);
+
+    // Al salir en camino registra lo que pagó y el turno con que lo pagó
+    function salida() {
+      let datos = request.resource.data;
+      return resource.data.estado == 'ASIGNADO'
+        && datos.estado == 'EN_CAMINO'
+        && datos.enCaminoEn == request.time
+        && cambios().hasOnly(['estado', 'enCaminoEn', 'compraPagada', 'turnoId'])
+        && datos.get('compraPagada', 0) is int
+        && datos.get('compraPagada', 0) >= 0
+        && datos.get('compraPagada', 0) <= 100000000
+        && datos.get('turnoId', request.auth.uid + '_00000000')
+          .matches(request.auth.uid + '_[0-9]{8}');
     }
 
-    // Al entregar también se registra si se cobró
+    // Al entregar también se registra si se cobró y cómo pagó el cliente
     function entrega() {
       return resource.data.estado == 'EN_CAMINO'
         && request.resource.data.estado == 'ENTREGADO'
@@ -25,7 +33,8 @@ service cloud.firestore {
         && request.resource.data.pagado is bool
         && ((request.resource.data.pagado && request.resource.data.cobradoEn == request.time)
           || (!request.resource.data.pagado && !cambios().hasAny(['cobradoEn'])))
-        && cambios().hasOnly(['estado', 'entregadoEn', 'pagado', 'cobradoEn']);
+        && request.resource.data.formaPago in ['EFECTIVO', 'TRANSFERENCIA']
+        && cambios().hasOnly(['estado', 'entregadoEn', 'pagado', 'cobradoEn', 'formaPago']);
     }
 
     // Un pedido entregado o cancelado ya está cerrado
@@ -45,18 +54,41 @@ service cloud.firestore {
     match /usuarios/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if es('ADMIN');
-      // El admin solo crea repartidores y les cambia el acceso
+      // El admin solo crea repartidores y les cambia el acceso o el teléfono
       allow create: if es('ADMIN')
         && request.resource.data.rol == 'REPARTIDOR'
-        && request.resource.data.keys().hasOnly(['nombre', 'usuario', 'rol', 'activo']);
+        && request.resource.data.keys().hasOnly(['nombre', 'usuario', 'rol', 'activo', 'telefono']);
       allow update: if es('ADMIN')
         && resource.data.rol == 'REPARTIDOR'
-        && cambios().hasOnly(['activo']);
+        && cambios().hasOnly(['activo', 'telefono']);
       // El repartidor solo registra o borra el token de su propio teléfono
       allow update: if es('REPARTIDOR')
         && request.auth.uid == uid
         && cambios().hasOnly(['fcmToken']);
       allow delete: if false;
+    }
+
+    // Caja inicial del repartidor por día; id = uid_yyyyMMdd
+    match /turnos/{id} {
+      allow read: if es('ADMIN');
+      // El repartidor puede consultar su turno aunque aún no exista
+      allow get: if es('REPARTIDOR') && id.matches(request.auth.uid + '_[0-9]{8}');
+      allow create, update: if es('ADMIN')
+        && request.resource.data.keys().hasOnly(
+          ['repartidorId', 'repartidorNombre', 'dia', 'cajaInicial', 'abiertoEn', 'cerradoEn', 'entregado'])
+        && id == request.resource.data.repartidorId + '_' + request.resource.data.dia
+        && request.resource.data.cajaInicial is int
+        && request.resource.data.cajaInicial >= 0;
+      allow delete: if false;
+    }
+
+    // Directorio de clientes: solo el admin
+    match /clientes/{id} {
+      allow read, delete: if es('ADMIN');
+      allow create, update: if es('ADMIN')
+        && request.resource.data.keys().hasOnly(['nombre', 'telefono', 'direccion', 'referencias'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0;
     }
 
     match /pedidos/{id} {
@@ -66,7 +98,7 @@ service cloud.firestore {
       allow update: if es('ADMIN') && (abierto() || cobro());
       allow update: if es('REPARTIDOR')
         && resource.data.repartidorId == request.auth.uid
-        && (avance('ASIGNADO', 'EN_CAMINO', 'enCaminoEn') || entrega());
+        && (salida() || entrega());
     }
   }
 }

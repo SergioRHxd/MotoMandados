@@ -6,6 +6,7 @@ import kotlinx.coroutines.MainScope
 import com.example.motomandados.data.auth.SesionRepository
 import com.example.motomandados.data.push.Avisos
 import com.example.motomandados.data.push.Notificaciones
+import com.example.motomandados.data.repository.ClienteRepository
 import com.example.motomandados.data.repository.PedidoRepository
 import com.example.motomandados.data.repository.UsuarioRepository
 
@@ -18,6 +19,11 @@ class MotoMandadosApp : Application() {
     }
     val usuarios by lazy {
         UsuarioRepository(this, alFallar = {
+            Toast.makeText(this, "No se pudo guardar el cambio", Toast.LENGTH_LONG).show()
+        })
+    }
+    val clientes by lazy {
+        ClienteRepository(alFallar = {
             Toast.makeText(this, "No se pudo guardar el cambio", Toast.LENGTH_LONG).show()
         })
     }

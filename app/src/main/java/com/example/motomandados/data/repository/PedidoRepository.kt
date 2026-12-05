@@ -1,6 +1,5 @@
 package com.example.motomandados.data.repository
 
-import com.example.motomandados.data.model.ClienteFrecuente
 import com.example.motomandados.data.model.EstadoPedido
 import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.model.Pedido
@@ -41,8 +40,26 @@ class PedidoRepository(
         )
     ) { it.aPedido() }
 
-    fun deRepartidor(uid: String): Flow<List<Pedido>> =
-        observar(pedidos.whereEqualTo("repartidorId", uid)) { it.aPedido() }
+    // Solo los pedidos pendientes del repartidor
+    fun deRepartidor(uid: String): Flow<List<Pedido>> = observar(
+        pedidos
+            .whereEqualTo("repartidorId", uid)
+            .whereIn("estado", listOf(EstadoPedido.ASIGNADO.name, EstadoPedido.EN_CAMINO.name))
+    ) { it.aPedido() }
+
+    // Pedidos pagados con la caja de un turno (solo igualdades: no requiere índice compuesto)
+    fun delTurno(uid: String, turnoId: String): Flow<List<Pedido>> = observar(
+        pedidos.whereEqualTo("repartidorId", uid).whereEqualTo("turnoId", turnoId)
+    ) { it.aPedido() }
+
+    // Requiere el índice compuesto repartidorId + entregadoEn
+    fun entregadosDeRepartidor(uid: String, desde: Long, hasta: Long): Flow<List<Pedido>> =
+        observar(
+            pedidos
+                .whereEqualTo("repartidorId", uid)
+                .whereGreaterThanOrEqualTo("entregadoEn", Timestamp(Date(desde)))
+                .whereLessThan("entregadoEn", Timestamp(Date(hasta)))
+        ) { it.aPedido() }
 
     // Entregados que aún no se cobran
     fun porCobrar(): Flow<List<Pedido>> = observar(
@@ -71,7 +88,11 @@ class PedidoRepository(
         db.collection("usuarios").whereEqualTo("rol", "REPARTIDOR")
     ) { doc ->
         if (doc.getBoolean("activo") != true) null
-        else Repartidor(doc.id, doc.getString("nombre").orEmpty())
+        else Repartidor(
+            doc.id,
+            doc.getString("nombre").orEmpty(),
+            doc.getString("telefono").orEmpty()
+        )
     }
 
     fun turno(id: String): Flow<Turno?> = callbackFlow {
@@ -97,36 +118,7 @@ class PedidoRepository(
             )
         ).vigilar()
 
-    // Directorio a partir de los pedidos más recientes; un cliente por teléfono o nombre
-    suspend fun clientesRecientes(): List<ClienteFrecuente> =
-        pedidos.orderBy("creadoEn", Query.Direction.DESCENDING).limit(300).get().await()
-            .documents
-            .mapNotNull { doc ->
-                val nombre = doc.getString("cliente").orEmpty().trim()
-                if (nombre.isEmpty()) null
-                else ClienteFrecuente(
-                    nombre = nombre,
-                    telefono = doc.getString("telefono").orEmpty(),
-                    direccion = doc.getString("direccion").orEmpty(),
-                    referencias = doc.getString("referencias").orEmpty()
-                )
-            }
-            .distinctBy { it.telefono.filter(Char::isDigit).ifEmpty { it.nombre.lowercase() } }
-
     suspend fun obtener(id: String): Pedido? = pedidos.document(id).get().await().aPedido()
-
-    suspend fun obtenerCliente(id: String): ClienteFrecuente? {
-        val doc = db.collection("clientes").document(id).get().await()
-        if (!doc.exists()) return null
-        val nombre = doc.getString("nombre").orEmpty().trim()
-        if (nombre.isEmpty()) return null
-        return ClienteFrecuente(
-            nombre = nombre,
-            telefono = doc.getString("telefono").orEmpty(),
-            direccion = doc.getString("direccion").orEmpty(),
-            referencias = doc.getString("referencias").orEmpty()
-        )
-    }
 
     // Con repartidor el pedido nace asignado
     fun agregar(pedido: Pedido, repartidor: Repartidor? = null): Task<DocumentReference> {
@@ -201,11 +193,13 @@ class PedidoRepository(
         ).vigilar()
     }
 
-    fun entregar(id: String, pagado: Boolean) {
+    // El repartidor confirma si cobró y cómo le pagaron
+    fun entregar(id: String, pagado: Boolean, formaPago: FormaPago) {
         val cambios = mutableMapOf<String, Any>(
             "estado" to EstadoPedido.ENTREGADO.name,
             "entregadoEn" to FieldValue.serverTimestamp(),
-            "pagado" to pagado
+            "pagado" to pagado,
+            "formaPago" to formaPago.name
         )
         if (pagado) cambios["cobradoEn"] = FieldValue.serverTimestamp()
         pedidos.document(id).update(cambios).vigilar()

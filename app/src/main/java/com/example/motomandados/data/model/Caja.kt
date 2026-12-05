@@ -41,7 +41,7 @@ fun calcularCaja(turno: Turno?, pedidosTurno: List<Pedido>, asignados: List<Pedi
         cajaInicial = turno?.cajaInicial ?: 0,
         // Una compra hecha cuenta aunque el pedido se cancele después
         compras = pedidosTurno.sumOf { it.compraPagada ?: 0 },
-        cobrado = efectivo.filter { it.pagado }.sumOf { it.total },
+        cobrado = efectivo.filter { it.cobradoAlEntregar }.sumOf { it.total },
         porCobrar = efectivo.filter { !it.pagado }.sumOf { it.total },
         envios = vigentes.sumOf { it.costoEnvio },
         comprometido = asignados
@@ -50,11 +50,3 @@ fun calcularCaja(turno: Turno?, pedidosTurno: List<Pedido>, asignados: List<Pedi
         conCaja = turno != null
     )
 }
-
-// Cliente sugerido a partir de pedidos anteriores
-data class ClienteFrecuente(
-    val nombre: String,
-    val telefono: String,
-    val direccion: String,
-    val referencias: String
-)

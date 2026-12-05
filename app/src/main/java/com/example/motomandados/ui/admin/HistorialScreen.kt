@@ -97,7 +97,7 @@ fun HistorialScreen(
 }
 
 @Composable
-private fun Segmentos(
+internal fun Segmentos(
     etiquetas: List<String>,
     seleccion: Int,
     insignia: Int,
@@ -477,9 +477,9 @@ private fun Corte(viewModel: HistorialViewModel, pendiente: Long) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val igual = Modifier.weight(1f).fillMaxHeight()
-                    Cifra("Efectivo", corte.efectivo, Amarillo, Cafe, igual)
-                    Cifra("Transferencia", corte.transferencia, Verde, Cafe, igual)
-                    Cifra("Por cobrar del día", corte.porCobrarDia, Rojo, Blanco, igual)
+                    Cifra("Efectivo", corte.efectivo.comoPesos(), Amarillo, Cafe, igual)
+                    Cifra("Transferencia", corte.transferencia.comoPesos(), Verde, Cafe, igual)
+                    Cifra("Por cobrar del día", corte.porCobrarDia.comoPesos(), Rojo, Blanco, igual)
                 }
                 Text(
                     "Deuda total acumulada: ${pendiente.comoPesos()}",
@@ -554,14 +554,14 @@ private fun Corte(viewModel: HistorialViewModel, pendiente: Long) {
 }
 
 @Composable
-private fun Cifra(etiqueta: String, monto: Long, fondo: Color, texto: Color, modifier: Modifier) {
+internal fun Cifra(etiqueta: String, valor: String, fondo: Color, texto: Color, modifier: Modifier) {
     Surface(modifier = modifier, color = fondo, contentColor = texto, shape = RoundedCornerShape(14.dp)) {
         Column(
             Modifier.padding(vertical = 10.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(etiqueta, fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text(monto.comoPesos(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(valor, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

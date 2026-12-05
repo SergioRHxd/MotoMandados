@@ -3,12 +3,14 @@ package com.example.motomandados.ui.admin
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.motomandados.data.model.ClienteFrecuente
+import com.example.motomandados.data.model.Cliente
 import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.model.Repartidor
 import com.example.motomandados.data.model.ResumenCaja
 import com.example.motomandados.data.model.calcularCaja
+import com.example.motomandados.data.model.coincidente
 import com.example.motomandados.data.push.Avisos
+import com.example.motomandados.data.repository.ClienteRepository
 import com.example.motomandados.data.repository.PedidoRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,7 @@ data class CajaRepartidor(val repartidor: Repartidor, val caja: ResumenCaja)
 
 class NuevoPedidoViewModel(
     private val repository: PedidoRepository,
+    private val directorio: ClienteRepository,
     private val avisos: Avisos,
     private val alcance: CoroutineScope
 ) : ViewModel() {
@@ -38,11 +41,9 @@ class NuevoPedidoViewModel(
     private val _original = MutableStateFlow<Pedido?>(null)
     val original = _original.asStateFlow()
 
-    private val _clienteInicial = MutableStateFlow<ClienteFrecuente?>(null)
-    val clienteInicial = _clienteInicial.asStateFlow()
-
-    private val _clientes = MutableStateFlow<List<ClienteFrecuente>>(emptyList())
-    val clientes = _clientes.asStateFlow()
+    val clientes = directorio.todos()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // Caja disponible de cada repartidor activo hoy
     val cajas: StateFlow<List<CajaRepartidor>> = run {
@@ -73,18 +74,6 @@ class NuevoPedidoViewModel(
     private var cargando = false
     private var guardando = false
 
-    init {
-        viewModelScope.launch {
-            _clientes.value = try {
-                repository.clientesRecientes()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emptyList()
-            }
-        }
-    }
-
     fun cargar(id: String) {
         if (cargando) return
         cargando = true
@@ -100,22 +89,12 @@ class NuevoPedidoViewModel(
         }
     }
 
-    fun cargarCliente(id: String) {
-        viewModelScope.launch {
-            _clienteInicial.value = try {
-                repository.obtenerCliente(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
-
     fun guardar(pedido: Pedido, repartidor: Repartidor? = null) {
         if (guardando) return
         guardando = true
         if (pedido.id.isEmpty()) {
+            // Editar un pedido viejo no debe pisar datos más recientes
+            recordarCliente(pedido)
             val tarea = repository.agregar(pedido, repartidor)
             // La pantalla se cierra enseguida; el aviso se manda al confirmar el servidor
             if (repartidor != null) alcance.launch {
@@ -129,5 +108,19 @@ class NuevoPedidoViewModel(
             repository.editar(pedido)
         }
         _cerrar.trySend(true)
+    }
+
+    // El directorio se actualiza con los datos del pedido
+    private fun recordarCliente(pedido: Pedido) {
+        val previo = clientes.value.coincidente(pedido.cliente, pedido.telefono)
+        directorio.guardar(
+            Cliente(
+                id = previo?.id.orEmpty(),
+                nombre = pedido.cliente,
+                telefono = pedido.telefono.ifBlank { previo?.telefono.orEmpty() },
+                direccion = pedido.direccion,
+                referencias = pedido.referencias
+            )
+        )
     }
 }

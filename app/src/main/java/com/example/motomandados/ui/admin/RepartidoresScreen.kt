@@ -3,7 +3,6 @@ package com.example.motomandados.ui.admin
 import android.widget.Toast
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.width
 import com.example.motomandados.data.model.Cuenta
 import com.example.motomandados.ui.common.IconoChat
@@ -561,17 +560,3 @@ private fun DialogoClave(viewModel: RepartidoresViewModel, cuenta: Cuenta, onCer
         }
     )
 }
-
-@Composable
-private fun Cifra(etiqueta: String, valor: String, fondo: Color, texto: Color, modifier: Modifier) {
-    Surface(modifier = modifier, color = fondo, contentColor = texto, shape = RoundedCornerShape(14.dp)) {
-        Column(
-            Modifier.padding(vertical = 10.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(etiqueta, fontSize = 12.sp, textAlign = TextAlign.Center)
-            Text(valor, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-

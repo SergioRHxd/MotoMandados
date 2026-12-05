@@ -1,5 +1,12 @@
 package com.example.motomandados.ui.repartidor
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.motomandados.ui.admin.Cifra
+import com.example.motomandados.ui.admin.Segmentos
+import com.example.motomandados.ui.admin.hora
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -112,6 +119,8 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var porCobrar by rememberSaveable { mutableStateOf<String?>(null) }
     var porSalir by rememberSaveable { mutableStateOf<String?>(null) }
+    var seccion by rememberSaveable { mutableIntStateOf(0) }
+    val miDia by viewModel.miDia.collectAsStateWithLifecycle()
     var elegido by rememberSaveable { mutableStateOf<String?>(null) }
     var tocado by rememberSaveable { mutableStateOf(false) }
     // Hasta que se toca algo, se abre solo el pedido que va en camino
@@ -120,57 +129,68 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
         else state.pedidos.firstOrNull { it.estado == EstadoPedido.EN_CAMINO }?.id
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        // Las tarjetas se reacomodan y desvanecen al entregar
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item(key = "caja") { TarjetaCaja(state.caja) }
-            item(key = "titulo") {
-                Row(Modifier.padding(start = 2.dp, top = 4.dp)) {
-                    Text(
-                        "Pedidos",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Rojo,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        "${state.entregadosHoy} " +
-                            (if (state.entregadosHoy == 1) "entregado" else "entregados") +
-                            " · ${state.pedidos.size} " +
-                            (if (state.pedidos.size == 1) "pendiente" else "pendientes"),
-                        fontSize = 12.sp,
-                        color = CafeSuave
+        Segmentos(
+            etiquetas = listOf("Pendientes", "Mi día"),
+            seleccion = seccion,
+            insignia = 0,
+            onElegir = { seccion = it },
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        if (seccion == 1) {
+            MiDia(miDia, Modifier.weight(1f))
+        } else {
+            // Las tarjetas se reacomodan y desvanecen al entregar
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item(key = "caja") { TarjetaCaja(state.caja) }
+                item(key = "titulo") {
+                    Row(Modifier.padding(start = 2.dp, top = 4.dp)) {
+                        Text(
+                            "Pedidos",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Rojo,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "${state.entregadosHoy} " +
+                                (if (state.entregadosHoy == 1) "entregado" else "entregados") +
+                                " · ${state.pedidos.size} " +
+                                (if (state.pedidos.size == 1) "pendiente" else "pendientes"),
+                            fontSize = 12.sp,
+                            color = CafeSuave
+                        )
+                    }
+                }
+                if (!state.cargando && state.pedidos.isEmpty()) {
+                    item(key = "vacio") {
+                        EstadoVacio(
+                            if (state.error) "No se pudieron cargar los pedidos."
+                            else "Sin pedidos asignados por ahora."
+                        )
+                    }
+                }
+                items(state.pedidos, key = { it.id }) { pedido ->
+                    DetallePedido(
+                        pedido,
+                        abierto = abierto == pedido.id,
+                        onAlternar = {
+                            tocado = true
+                            elegido = if (abierto == pedido.id) null else pedido.id
+                        },
+                        onAccion = {
+                            when (pedido.estado) {
+                                EstadoPedido.ASIGNADO -> porSalir = pedido.id
+                                EstadoPedido.EN_CAMINO -> porCobrar = pedido.id
+                                else -> Unit
+                            }
+                        },
+                        modifier = Modifier.animateItem()
                     )
                 }
-            }
-            if (!state.cargando && state.pedidos.isEmpty()) {
-                item(key = "vacio") {
-                    EstadoVacio(
-                        if (state.error) "No se pudieron cargar los pedidos."
-                        else "Sin pedidos asignados por ahora."
-                    )
-                }
-            }
-            items(state.pedidos, key = { it.id }) { pedido ->
-                DetallePedido(
-                    pedido,
-                    abierto = abierto == pedido.id,
-                    onAlternar = {
-                        tocado = true
-                        elegido = if (abierto == pedido.id) null else pedido.id
-                    },
-                    onAccion = {
-                        when (pedido.estado) {
-                            EstadoPedido.ASIGNADO -> porSalir = pedido.id
-                            EstadoPedido.EN_CAMINO -> porCobrar = pedido.id
-                            else -> Unit
-                        }
-                    },
-                    modifier = Modifier.animateItem()
-                )
             }
         }
     }
@@ -180,9 +200,9 @@ fun RepartidorScreen(viewModel: RepartidorViewModel = viewModel(factory = AppVie
         PanelCobro(
             pedido,
             enMano = state.caja.enMano,
-            onEntregar = { pagado ->
+            onEntregar = { pagado, forma ->
                 porCobrar = null
-                viewModel.entregar(pedido, pagado)
+                viewModel.entregar(pedido, pagado, forma)
             },
             onCerrar = { porCobrar = null }
         )
@@ -427,39 +447,57 @@ private fun BotonAccion(enCamino: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Confirma el cobro antes de cerrar el pedido
+// Confirma el cobro y cómo pagó el cliente
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PanelCobro(
     pedido: Pedido,
     enMano: Long,
-    onEntregar: (Boolean) -> Unit,
+    onEntregar: (Boolean, FormaPago) -> Unit,
     onCerrar: () -> Unit
 ) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val forma = RoundedCornerShape(14.dp)
+    var pago by rememberSaveable(pedido.id) { mutableStateOf(pedido.formaPago) }
     ModalBottomSheet(
         onDismissRequest = onCerrar,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Blanco
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text("Cobrar a ${pedido.cliente}", fontSize = 13.sp, color = suave)
             Text(pedido.total.comoPesos(), fontSize = 48.sp, fontWeight = FontWeight.Light)
             Surface(color = AmarilloSuave, shape = CircleShape) {
                 Text(
-                    "${pedido.formaPago.etiqueta} · Compra ${pedido.compra.comoPesos()} + " +
+                    "Compra ${pedido.compra.comoPesos()} + " +
                         "Envío ${pedido.costoEnvio.comoPesos()}",
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                 )
             }
+            Text(
+                "¿Cómo te pagó?",
+                fontSize = 12.sp,
+                color = suave,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp)
+            )
+            Segmentos(
+                etiquetas = FormaPago.entries.map { it.etiqueta },
+                seleccion = pago.ordinal,
+                insignia = 0,
+                onElegir = { pago = FormaPago.entries[it] },
+                modifier = Modifier
+            )
             // Solo el efectivo entra a su caja
-            if (pedido.formaPago == FormaPago.EFECTIVO) {
+            if (pago == FormaPago.EFECTIVO) {
                 Text(
                     "Tu caja: ${enMano.comoPesos()} → ${(enMano + pedido.total).comoPesos()}",
                     fontSize = 12.sp,
@@ -468,7 +506,7 @@ private fun PanelCobro(
                 )
             }
             Button(
-                onClick = { onEntregar(true) },
+                onClick = { onEntregar(true, pago) },
                 colors = ButtonDefaults.buttonColors(containerColor = Verde, contentColor = Cafe),
                 shape = forma,
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp).height(48.dp)
@@ -478,7 +516,7 @@ private fun PanelCobro(
                 Text("Cobrado y entregado")
             }
             OutlinedButton(
-                onClick = { onEntregar(false) },
+                onClick = { onEntregar(false, pago) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Rojo),
                 shape = forma,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)
@@ -487,6 +525,85 @@ private fun PanelCobro(
                 onClick = onCerrar,
                 colors = ButtonDefaults.textButtonColors(contentColor = suave)
             ) { Text("Cancelar") }
+        }
+    }
+}
+
+// Resumen de lo entregado hoy
+@Composable
+private fun MiDia(estado: MiDiaUi, modifier: Modifier) {
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "efectivo") {
+            Surface(
+                color = Blanco,
+                shape = RoundedCornerShape(16.dp),
+                shadowElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val n = estado.entregas.size
+                    Text("Efectivo cobrado", fontSize = 13.sp)
+                    Text(estado.efectivo.comoPesos(), fontSize = 36.sp)
+                    Text("$n ${if (n == 1) "entrega" else "entregas"} hoy", fontSize = 13.sp)
+                }
+            }
+        }
+        item(key = "cifras") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val mitad = Modifier.weight(1f)
+                Cifra("Transferencia", estado.transferencia.comoPesos(), Verde, Cafe, mitad)
+                Cifra("Falta pago", estado.faltaPago.comoPesos(), Rojo, Blanco, mitad)
+            }
+        }
+        if (!estado.cargando && estado.entregas.isEmpty()) {
+            item(key = "vacio") {
+                EstadoVacio(
+                    if (estado.error) "No se pudo cargar tu día."
+                    else "Todavía no hay entregas hoy."
+                )
+            }
+        }
+        items(estado.entregas, key = { it.id }) { pedido ->
+            val (etiqueta, fondo, color) = when {
+                !pedido.pagado -> Triple("Falta pago", Rojo.copy(alpha = 0.10f), Rojo)
+                !pedido.cobradoAlEntregar -> Triple("Pagado después", GrisCalido, CafeSuave)
+                pedido.formaPago == FormaPago.EFECTIVO -> Triple("Efectivo", AmarilloSuave, Cafe)
+                else -> Triple("Transferencia", Verde.copy(alpha = 0.28f), Cafe)
+            }
+            Surface(
+                color = Blanco,
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(pedido.cliente, fontSize = 15.sp)
+                        Text(pedido.entregadoEn.hora(), fontSize = 12.sp, color = suave)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(pedido.total.comoPesos(), fontSize = 15.sp)
+                        Surface(color = fondo, contentColor = color, shape = CircleShape) {
+                            Text(
+                                etiqueta,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -566,7 +683,6 @@ private fun PanelSalida(
     }
     val pagado = monto.text.aCentavos()
     val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { foco.requestFocus() }
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -606,6 +722,8 @@ private fun PanelSalida(
                     }
                 }
             )
+            // Dentro de la hoja: el campo ya está montado cuando se pide el foco
+            LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
             if (pedido.costoCompra > 0) {
                 Text(
                     "Estimado por el admin: ${pedido.costoCompra.comoPesos()}",

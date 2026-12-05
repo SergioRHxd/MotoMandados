@@ -59,4 +59,8 @@ data class Pedido(
     // El monto real sustituye al estimado en cuanto existe
     val compra: Long get() = compraPagada ?: costoCompra
     val total: Long get() = compra + costoEnvio
+
+    // Cobrado al entregar, no después por el admin (ambas marcas salen de la misma escritura)
+    val cobradoAlEntregar: Boolean
+        get() = pagado && kotlin.math.abs(cobradoEn - entregadoEn) < 1_000
 }

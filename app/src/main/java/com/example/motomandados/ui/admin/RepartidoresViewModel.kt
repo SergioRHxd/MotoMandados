@@ -71,7 +71,7 @@ class RepartidoresViewModel(
                     enCamino = suyos.any { it.estado == EstadoPedido.EN_CAMINO },
                     entregas = hechos.size,
                     efectivo = hechos
-                        .filter { it.pagado && it.formaPago == FormaPago.EFECTIVO }
+                        .filter { it.cobradoAlEntregar && it.formaPago == FormaPago.EFECTIVO }
                         .sumOf { it.total },
                     faltaPago = hechos.filter { !it.pagado }.sumOf { it.total }
                 )
