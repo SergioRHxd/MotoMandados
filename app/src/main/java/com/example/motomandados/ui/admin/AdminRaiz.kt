@@ -1,5 +1,6 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import com.example.motomandados.ui.common.IconoDirectorio
 import com.example.motomandados.ui.common.Insignia
@@ -47,6 +48,9 @@ fun AdminRaiz(
     var pestana by rememberSaveable { mutableIntStateOf(0) }
     val historial: HistorialViewModel = viewModel(factory = AppViewModelFactory)
     val porCobrar by historial.porCobrar.collectAsStateWithLifecycle()
+    val cuentaVm: CuentaViewModel = viewModel(factory = AppViewModelFactory)
+    val cuenta by cuentaVm.cuenta.collectAsStateWithLifecycle()
+    var verCuenta by rememberSaveable { mutableStateOf(false) }
     val destinos = listOf(
         Destino("Pedidos", IconoLista),
         Destino("Historial", IconoReloj),
@@ -59,7 +63,12 @@ fun AdminRaiz(
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.weight(1f)) {
-            ConCerrarSesion(destinos[pestana].titulo, onSalir) {
+            ConCerrarSesion(
+                destinos[pestana].titulo,
+                onSalir,
+                inicial = (cuenta?.nombre?.take(1)?.ifEmpty { null } ?: "A").uppercase(),
+                onCuenta = { verCuenta = true }
+            ) {
                 when (pestana) {
                     0 -> AdminScreen(onNuevoPedido = onNuevoPedido, onEditar = onEditar)
                     1 -> HistorialScreen(historial)
@@ -67,6 +76,17 @@ fun AdminRaiz(
                     else -> ClientesScreen(onPedido = onPedidoCliente)
                 }
             }
+        }
+        if (verCuenta) {
+            PanelCuenta(
+                cuentaVm,
+                cuenta,
+                onSalir = {
+                    verCuenta = false
+                    onSalir()
+                },
+                onCerrar = { verCuenta = false }
+            )
         }
         NavigationBar(containerColor = Blanco, tonalElevation = 0.dp) {
             destinos.forEachIndexed { i, destino ->

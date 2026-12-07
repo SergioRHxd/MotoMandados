@@ -1,5 +1,12 @@
 package com.example.motomandados.ui.common
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import com.example.motomandados.ui.theme.Amarillo
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -46,6 +53,9 @@ fun ConCerrarSesion(
     titulo: String,
     onSalir: () -> Unit,
     accion: @Composable () -> Unit = {},
+    // Con inicial, el círculo de la cuenta reemplaza a "Salir"
+    inicial: String? = null,
+    onCuenta: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     Column {
@@ -55,11 +65,23 @@ fun ConCerrarSesion(
         ) {
             Text(titulo, fontSize = 24.sp, modifier = Modifier.weight(1f))
             accion()
-            TextButton(
-                onClick = onSalir,
-                colors = ButtonDefaults.textButtonColors(contentColor = CafeSuave)
-            ) {
-                Text("Salir", fontSize = 13.sp)
+            if (inicial != null) {
+                Box(
+                    Modifier
+                        .padding(end = 12.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Amarillo)
+                        .clickable(onClick = onCuenta),
+                    contentAlignment = Alignment.Center
+                ) { Text(inicial, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            } else {
+                TextButton(
+                    onClick = onSalir,
+                    colors = ButtonDefaults.textButtonColors(contentColor = CafeSuave)
+                ) {
+                    Text("Salir", fontSize = 13.sp)
+                }
             }
         }
         Box(Modifier.weight(1f)) { content() }

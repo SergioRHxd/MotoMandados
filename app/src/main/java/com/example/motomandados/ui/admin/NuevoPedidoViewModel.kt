@@ -32,7 +32,8 @@ class NuevoPedidoViewModel(
     private val repository: PedidoRepository,
     private val directorio: ClienteRepository,
     private val avisos: Avisos,
-    private val alcance: CoroutineScope
+    private val alcance: CoroutineScope,
+    private val fallido: MutableStateFlow<AvisoFallido?>
 ) : ViewModel() {
     // true: guardado; false: no se pudo cargar
     private val _cerrar = Channel<Boolean>(Channel.BUFFERED)
@@ -45,31 +46,26 @@ class NuevoPedidoViewModel(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // Caja disponible de cada repartidor activo hoy
-    val cajas: StateFlow<List<CajaRepartidor>> = run {
-        val ahora = System.currentTimeMillis()
-        val hoy = inicioDelDia(ahora)
-        combine(
-            repository.repartidores(),
-            repository.turnosDelDia(ahora),
-            repository.compradosEntre(hoy, sumarDias(hoy, 1)),
-            repository.activos()
-        ) { repartidores, turnos, comprados, activos ->
-            repartidores.sortedBy { it.nombre }.map { r ->
-                val turno = turnos.firstOrNull { it.repartidorId == r.id }
-                CajaRepartidor(
-                    r,
-                    calcularCaja(
-                        turno,
-                        comprados.filter { turno != null && it.turnoId == turno.id },
-                        activos.filter { it.repartidorId == r.id }
-                    )
+    // Caja disponible de cada repartidor activo
+    val cajas: StateFlow<List<CajaRepartidor>> = combine(
+        repository.repartidores(),
+        repository.cajasAbiertas(),
+        repository.activos()
+    ) { repartidores, abiertas, activos ->
+        repartidores.sortedBy { it.nombre }.map { r ->
+            val abierta = abiertas.firstOrNull { it.turno.repartidorId == r.id }
+            CajaRepartidor(
+                r,
+                calcularCaja(
+                    abierta?.turno,
+                    abierta?.pedidos.orEmpty(),
+                    activos.filter { it.repartidorId == r.id }
                 )
-            }
+            )
         }
-            .catch { emit(emptyList()) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var cargando = false
     private var guardando = false
@@ -98,10 +94,26 @@ class NuevoPedidoViewModel(
             val tarea = repository.agregar(pedido, repartidor)
             // La pantalla se cierra enseguida; el aviso se manda al confirmar el servidor
             if (repartidor != null) alcance.launch {
-                try {
-                    avisos.pedidoCambiado(tarea.await().id)
+                val id = try {
+                    tarea.await().id
+                } catch (e: Exception) {
+                    // El repositorio ya informa que no se guardó
+                    Log.w("Avisos", "Pedido no guardado", e)
+                    return@launch
+                }
+                val enviado = try {
+                    avisos.pedidoCambiado(id)
                 } catch (e: Exception) {
                     Log.w("Avisos", "Pedido asignado sin aviso", e)
+                    false
+                }
+                if (!enviado) {
+                    fallido.value = AvisoFallido(
+                        repartidor.nombre,
+                        repartidor.telefono,
+                        false,
+                        "Tienes un pedido: ${pedido.cliente} · ${pedido.direccion}"
+                    )
                 }
             }
         } else {
@@ -113,14 +125,12 @@ class NuevoPedidoViewModel(
     // El directorio se actualiza con los datos del pedido
     private fun recordarCliente(pedido: Pedido) {
         val previo = clientes.value.coincidente(pedido.cliente, pedido.telefono)
+        val base = previo ?: Cliente(nombre = pedido.cliente)
         directorio.guardar(
-            Cliente(
-                id = previo?.id.orEmpty(),
+            base.copy(
                 nombre = pedido.cliente,
-                telefono = pedido.telefono.ifBlank { previo?.telefono.orEmpty() },
-                direccion = pedido.direccion,
-                referencias = pedido.referencias
-            )
+                telefono = pedido.telefono.ifBlank { base.telefono }
+            ).conLugar(pedido.direccion, pedido.referencias)
         )
     }
 }

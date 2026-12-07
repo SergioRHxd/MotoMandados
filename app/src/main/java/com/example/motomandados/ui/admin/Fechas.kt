@@ -1,5 +1,9 @@
 package com.example.motomandados.ui.admin
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -57,3 +61,27 @@ fun Long.etiquetaDia(): String {
             .replaceFirstChar { it.uppercase() }
     }
 }
+
+// Identificador del corte de un día
+fun claveDia(ms: Long): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(ms))
+
+// Encabezado de un día dentro de la semana
+fun Long.encabezadoDia(): String {
+    val hoy = inicioDelDia(System.currentTimeMillis())
+    val texto = SimpleDateFormat("EEEE d MMM", local).format(Date(this)).replace(".", "")
+    return when (this) {
+        hoy -> "Hoy · $texto"
+        sumarDias(hoy, -1) -> "Ayer · $texto"
+        else -> texto.replaceFirstChar { it.uppercase() }
+    }
+}
+
+// Día de hoy; se vuelve a calcular cada minuto para seguir la medianoche
+fun diaActual(): Flow<Long> = flow {
+    while (true) {
+        emit(inicioDelDia(System.currentTimeMillis()))
+        delay(60_000)
+    }
+}.distinctUntilChanged()
+
+fun Long.diaLargo(): String = SimpleDateFormat("EEEE d MMM", local).format(Date(this)).replace(".", "")

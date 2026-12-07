@@ -1,5 +1,9 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ShoppingCart
+import com.example.motomandados.data.model.coincidente
+import com.example.motomandados.data.model.normalizado
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -99,6 +103,7 @@ fun NuevoPedidoScreen(
     var telefono by rememberSaveable { mutableStateOf("") }
     var direccion by rememberSaveable { mutableStateOf("") }
     var referencias by rememberSaveable { mutableStateOf("") }
+    var origen by rememberSaveable { mutableStateOf("") }
     var detalle by rememberSaveable { mutableStateOf("") }
     var compra by rememberSaveable { mutableStateOf("") }
     var envio by rememberSaveable { mutableStateOf("") }
@@ -116,7 +121,7 @@ fun NuevoPedidoScreen(
 
     fun actual() = listOf(
         tipo.name, cliente, telefono, direccion, referencias, detalle, compra, envio,
-        formaPago.name, repartidorId.orEmpty()
+        formaPago.name, repartidorId.orEmpty(), origen
     ).joinToString("|")
 
     fun llenar(elegido: Cliente) {
@@ -160,6 +165,7 @@ fun NuevoPedidoScreen(
         telefono = pedido.telefono
         direccion = pedido.direccion
         referencias = pedido.referencias
+        origen = pedido.origen
         detalle = pedido.detalle
         compra = pedido.costoCompra.comoCampo()
         envio = pedido.costoEnvio.comoCampo()
@@ -209,7 +215,8 @@ fun NuevoPedidoScreen(
                     costoCompra = centavosCompra,
                     costoEnvio = centavosEnvio,
                     formaPago = formaPago,
-                    referencias = referencias.trim()
+                    referencias = referencias.trim(),
+                    origen = origen.trim()
                 ),
                 repartidor = cajas.firstOrNull { it.repartidor.id == repartidorId }?.repartidor
                     ?.takeIf { pedidoId == null }
@@ -250,7 +257,7 @@ fun NuevoPedidoScreen(
                 }
             }
             Seccion("Cliente") {
-                val sangria = Modifier.padding(start = 58.dp, end = 14.dp)
+                val divisor = Modifier.padding(start = 58.dp, end = 14.dp)
                 Campo("Nombre", cliente, icono = Icons.Outlined.Person) {
                     cliente = it
                     buscando = "nombre"
@@ -258,19 +265,13 @@ fun NuevoPedidoScreen(
                 if (buscando == "nombre") {
                     sugerencias.forEach { sugerido -> Sugerencia(sugerido) { llenar(sugerido) } }
                 }
-                HorizontalDivider(sangria, color = GrisCalido)
+                HorizontalDivider(divisor, color = GrisCalido)
                 Campo("Teléfono", telefono, KeyboardType.Phone, icono = Icons.Outlined.Phone) {
                     telefono = it
                     buscando = "telefono"
                 }
                 if (buscando == "telefono") {
                     sugerencias.forEach { sugerido -> Sugerencia(sugerido) { llenar(sugerido) } }
-                }
-                HorizontalDivider(sangria, color = GrisCalido)
-                Campo("Dirección", direccion, icono = Icons.Outlined.Place) { direccion = it }
-                HorizontalDivider(sangria, color = GrisCalido)
-                Campo("Referencias (opcional)", referencias, icono = IconoBandera) {
-                    referencias = it
                 }
             }
             if (pedidoId == null) {
@@ -282,8 +283,54 @@ fun NuevoPedidoScreen(
                     modifier = Modifier.padding(top = 8.dp, start = 2.dp)
                 )
             }
-            Seccion("Pedido") {
-                Campo("¿Qué pidió? ¿Dónde se compra?", detalle) { detalle = it }
+            val sangria = Modifier.padding(start = 58.dp, end = 14.dp)
+            Seccion("Recoger en") {
+                Campo("Negocio o lugar (opcional)", origen, icono = Icons.Outlined.ShoppingCart) {
+                    origen = it
+                }
+                HorizontalDivider(sangria, color = GrisCalido)
+                Campo("¿Qué pidió?", detalle, icono = Icons.Outlined.Edit) { detalle = it }
+            }
+            // Lugares ya usados por el cliente elegido
+            val lugares =
+                if (pedidoId != null) emptyList()
+                else clientes.coincidente(cliente, telefono)?.lugares.orEmpty()
+            Seccion(
+                "Entregar en",
+                antes = {
+                    if (lugares.isNotEmpty()) {
+                        Row(
+                            Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            lugares.forEach { lugar ->
+                                Opcion(
+                                    lugar.direccion.recortada(),
+                                    direccion.normalizado() == lugar.direccion.normalizado(),
+                                    Verde,
+                                    CircleShape
+                                ) {
+                                    direccion = lugar.direccion
+                                    referencias = lugar.referencias
+                                }
+                            }
+                            Opcion("+ Otro lugar", false, Verde, CircleShape) {
+                                direccion = ""
+                                referencias = ""
+                            }
+                        }
+                    }
+                }
+            ) {
+                Campo("Dirección o lugar", direccion, icono = Icons.Outlined.Place) {
+                    direccion = it
+                }
+                HorizontalDivider(sangria, color = GrisCalido)
+                Campo("Referencias (opcional)", referencias, icono = IconoBandera) {
+                    referencias = it
+                }
             }
             Seccion("Dinero") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -412,6 +459,7 @@ private fun Opcion(
 private fun Seccion(
     titulo: String,
     extra: String? = null,
+    antes: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 2.dp, top = 12.dp, bottom = 5.dp)) {
@@ -424,6 +472,7 @@ private fun Seccion(
         )
         if (extra != null) Text(extra, fontSize = 12.sp, color = CafeSuave)
     }
+    antes()
     Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
         Column(Modifier.fillMaxWidth(), content = content)
     }
@@ -526,6 +575,9 @@ private fun OpcionRepartidor(
         Text(texto, fontSize = 12.sp, color = if (alerta) Rojo else CafeSuave)
     }
 }
+
+// Texto corto para las opciones de lugar
+private fun String.recortada(): String = if (length <= 20) this else take(19).trimEnd() + "…"
 
 private fun Long.corto(): String = comoPesos().removeSuffix(".00")
 

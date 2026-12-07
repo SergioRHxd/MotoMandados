@@ -1,5 +1,6 @@
 package com.example.motomandados.ui.common
 
+import com.example.motomandados.ui.admin.CuentaViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
@@ -18,12 +19,15 @@ private fun CreationExtras.app(): MotoMandadosApp =
 
 val AppViewModelFactory = viewModelFactory {
     initializer { LoginViewModel(app().sesiones) }
-    initializer { AdminViewModel(app().repository, app().avisos) }
+    initializer { AdminViewModel(app().repository, app().avisos, app().avisoFallido) }
     initializer { HistorialViewModel(app().repository) }
     initializer { ClientesViewModel(app().clientes) }
     initializer {
-        NuevoPedidoViewModel(app().repository, app().clientes, app().avisos, app().alcance)
+        NuevoPedidoViewModel(
+            app().repository, app().clientes, app().avisos, app().alcance, app().avisoFallido
+        )
     }
     initializer { RepartidoresViewModel(app().usuarios, app().repository, app().avisos) }
+    initializer { CuentaViewModel(app().usuarios, app().sesiones) }
     initializer { RepartidorViewModel(app().repository, app().sesiones.uid.orEmpty()) }
 }

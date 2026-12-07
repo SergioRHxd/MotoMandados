@@ -45,6 +45,8 @@ data class Pedido(
     val costoEnvio: Long = 0,
     val formaPago: FormaPago = FormaPago.EFECTIVO,
     val referencias: String = "",
+    // Dónde se compra o recoge; vacío si no aplica
+    val origen: String = "",
     val pagado: Boolean = false,
     val entregadoEn: Long = 0,
     val cobradoEn: Long = 0,

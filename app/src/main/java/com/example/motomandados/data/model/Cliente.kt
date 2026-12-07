@@ -2,13 +2,33 @@ package com.example.motomandados.data.model
 
 import java.text.Normalizer
 
+data class Lugar(val direccion: String, val referencias: String = "")
+
 data class Cliente(
     val id: String = "",
     val nombre: String,
     val telefono: String = "",
+    // Lugar principal
     val direccion: String = "",
-    val referencias: String = ""
-)
+    val referencias: String = "",
+    // Otros lugares de entrega, el más reciente primero
+    val otros: List<Lugar> = emptyList()
+) {
+    val lugares: List<Lugar>
+        get() = (listOf(Lugar(direccion, referencias)) + otros).filter { it.direccion.isNotBlank() }
+
+    // Un lugar nuevo se agrega sin reemplazar los anteriores
+    fun conLugar(lugar: String, notas: String): Cliente {
+        val clave = lugar.normalizado()
+        if (direccion.isBlank()) return copy(direccion = lugar, referencias = notas)
+        if (direccion.normalizado() == clave) {
+            return copy(referencias = notas.ifBlank { referencias })
+        }
+        val previo = otros.firstOrNull { it.direccion.normalizado() == clave }
+        val nuevo = Lugar(lugar, notas.ifBlank { previo?.referencias.orEmpty() })
+        return copy(otros = (listOf(nuevo) + otros.filter { it != previo }).take(4))
+    }
+}
 
 // Sin acentos ni mayúsculas, para comparar y buscar
 fun String.normalizado(): String =

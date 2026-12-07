@@ -82,6 +82,7 @@ fun AdminScreen(
     var seleccionado by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoAAsignar by rememberSaveable { mutableStateOf<String?>(null) }
     var pedidoACancelar by rememberSaveable { mutableStateOf<String?>(null) }
+    var pedidoAEntregar by rememberSaveable { mutableStateOf<String?>(null) }
     val avisoFallido by viewModel.avisoFallido.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var filtro by rememberSaveable { mutableStateOf<EstadoPedido?>(null) }
@@ -175,16 +176,30 @@ fun AdminScreen(
 
     // Si el pedido deja de estar activo, el panel se cierra solo
     // Se oculta mientras se elige repartidor
-    lista.firstOrNull { it.id == seleccionado && pedidoAAsignar == null }?.let { pedido ->
+    lista.firstOrNull { it.id == seleccionado && pedidoAAsignar == null && pedidoAEntregar == null }?.let { pedido ->
         PanelPedido(
             pedido = pedido,
             onAsignar = { pedidoAAsignar = pedido.id },
+            onEntregar = { pedidoAEntregar = pedido.id },
             onEditar = {
                 seleccionado = null
                 onEditar(pedido.id)
             },
             onCancelar = { pedidoACancelar = pedido.id },
+            onCorregir = { viewModel.corregirCompra(pedido.id, it) },
             onCerrar = { seleccionado = null }
+        )
+    }
+
+    lista.firstOrNull { it.id == pedidoAEntregar }?.let { pedido ->
+        PanelEntrega(
+            pedido,
+            onEntregar = { pagado, forma ->
+                viewModel.entregar(pedido.id, pagado, forma)
+                pedidoAEntregar = null
+                seleccionado = null
+            },
+            onCerrar = { pedidoAEntregar = null }
         )
     }
 

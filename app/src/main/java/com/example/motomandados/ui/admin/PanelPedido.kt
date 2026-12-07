@@ -1,5 +1,21 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.material.icons.filled.Check
+import com.example.motomandados.data.model.EstadoPedido
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import com.example.motomandados.ui.common.CampoSuave
+import com.example.motomandados.ui.common.aCentavos
+import com.example.motomandados.ui.common.comoCampo
+import com.example.motomandados.ui.theme.CafeSuave
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
@@ -61,10 +77,14 @@ import com.example.motomandados.ui.theme.Rojo
 fun PanelPedido(
     pedido: Pedido,
     onAsignar: () -> Unit,
+    onEntregar: () -> Unit,
     onEditar: () -> Unit,
     onCancelar: () -> Unit,
+    onCorregir: (Long) -> Unit,
     onCerrar: () -> Unit
 ) {
+    var corrigiendo by rememberSaveable(pedido.id) { mutableStateOf(false) }
+    val comprado = pedido.compraPagada != null
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     val conTelefono = pedido.telefono.isNotBlank()
@@ -88,9 +108,13 @@ fun PanelPedido(
             Spacer(Modifier.height(12.dp))
             Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                    if (pedido.origen.isNotBlank()) {
+                        Dato(Icons.Outlined.ShoppingCart, "Recoger en", pedido.origen)
+                        HorizontalDivider(color = GrisCalido)
+                    }
                     Dato(
                         Icons.Outlined.Place,
-                        "Dirección",
+                        if (pedido.origen.isBlank()) "Dirección" else "Entregar en",
                         listOf(pedido.direccion, pedido.referencias)
                             .filter { it.isNotBlank() }
                             .joinToString("\n")
@@ -127,6 +151,7 @@ fun PanelPedido(
                                 "Envío ${pedido.costoEnvio.comoPesos()}",
                             fontSize = 12.sp
                         )
+                        if (comprado) EnlaceCorregir { corrigiendo = true }
                     }
                     Text(pedido.total.comoPesos(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
                 }
@@ -145,14 +170,39 @@ fun PanelPedido(
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Enviar total al cliente")
+                    Text(if (comprado) "Enviar total al cliente" else "Enviar total aproximado")
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Button(onClick = onAsignar, shape = forma, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Outlined.Person, contentDescription = null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (pedido.repartidorId == null) "Asignar repartidor" else "Reasignar repartidor")
+            if (comprado) {
+                // El repartidor ya compró: no se reasigna, pero el admin puede cerrar la entrega
+                Button(
+                    onClick = onEntregar,
+                    shape = forma,
+                    colors = ButtonDefaults.buttonColors(containerColor = Verde, contentColor = Cafe),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Marcar entregado")
+                }
+                Text(
+                    "Úsalo si el repartidor no puede hacerlo.",
+                    fontSize = 11.sp,
+                    color = suave,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                )
+            } else {
+                Button(
+                    onClick = onAsignar,
+                    shape = forma,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Person, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (pedido.repartidorId == null) "Asignar repartidor" else "Reasignar repartidor")
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
@@ -170,16 +220,84 @@ fun PanelPedido(
             }
         }
     }
+
+    if (corrigiendo) {
+        DialogoCompra(
+            pedido,
+            onGuardar = {
+                onCorregir(it)
+                corrigiendo = false
+            },
+            onCerrar = { corrigiendo = false }
+        )
+    }
+}
+
+@Composable
+internal fun EnlaceCorregir(onClick: () -> Unit) {
+    Text(
+        "Corregir compra",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = Rojo,
+        modifier = Modifier.clickable(onClick = onClick).padding(vertical = 4.dp)
+    )
+}
+
+// Cambia lo que el repartidor registró como pagado en la tienda
+@Composable
+internal fun DialogoCompra(pedido: Pedido, onGuardar: (Long) -> Unit, onCerrar: () -> Unit) {
+    var monto by rememberSaveable { mutableStateOf(pedido.compra.comoCampo()) }
+    val centavos = monto.aCentavos()
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Corregir compra") },
+        text = {
+            Column {
+                CampoSuave(
+                    "Pagado en la tienda",
+                    monto,
+                    teclado = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                ) { monto = it }
+                if (pedido.estado == EstadoPedido.CANCELADO) {
+                    Text(
+                        "Pon 0 si la tienda devolvió el dinero.",
+                        fontSize = 12.sp,
+                        color = CafeSuave,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { centavos?.let(onGuardar) }, enabled = centavos != null) {
+                Text("Guardar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar", color = CafeSuave) }
+        }
+    )
 }
 
 // Mensaje con el desglose para el cliente
 private fun resumenCobro(pedido: Pedido): String {
     val forma = if (pedido.formaPago == FormaPago.EFECTIVO) "en efectivo" else "por transferencia"
-    return "Hola ${pedido.cliente}, este es el total de tu pedido:\n" +
-        "Compra: ${pedido.compra.comoPesos()}\n" +
-        "Envío: ${pedido.costoEnvio.comoPesos()}\n" +
-        "Total: ${pedido.total.comoPesos()}\n" +
-        "Pago $forma."
+    val aprox = pedido.compraPagada == null
+    return if (aprox) {
+        "Hola ${pedido.cliente}, este es el total aproximado de tu pedido:\n" +
+            "Compra aprox.: ${pedido.compra.comoPesos()}\n" +
+            "Envío: ${pedido.costoEnvio.comoPesos()}\n" +
+            "Total aprox.: ${pedido.total.comoPesos()}\n" +
+            "Pago $forma.\n" +
+            "Te confirmamos el total al comprar."
+    } else {
+        "Hola ${pedido.cliente}, este es el total de tu pedido:\n" +
+            "Compra: ${pedido.compra.comoPesos()}\n" +
+            "Envío: ${pedido.costoEnvio.comoPesos()}\n" +
+            "Total: ${pedido.total.comoPesos()}\n" +
+            "Pago $forma."
+    }
 }
 
 @Composable

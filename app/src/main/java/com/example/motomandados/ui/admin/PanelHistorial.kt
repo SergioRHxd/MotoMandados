@@ -1,5 +1,9 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,8 +60,11 @@ internal fun PanelHistorial(
     pedido: Pedido,
     visual: Visual,
     onCobrar: () -> Unit,
+    // null: la caja de esa compra ya se cerró
+    onCorregir: ((Long) -> Unit)?,
     onCerrar: () -> Unit
 ) {
+    var corrigiendo by rememberSaveable(pedido.id) { mutableStateOf(false) }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val context = LocalContext.current
     ModalBottomSheet(
@@ -87,9 +94,13 @@ internal fun PanelHistorial(
             }
             Spacer(Modifier.height(12.dp))
             Tarjeta {
+                if (pedido.origen.isNotBlank()) {
+                    Dato(Icons.Outlined.ShoppingCart, "Recoger en", pedido.origen)
+                    HorizontalDivider(color = GrisCalido)
+                }
                 Dato(
                     Icons.Outlined.Place,
-                    "Dirección",
+                    if (pedido.origen.isBlank()) "Dirección" else "Entregar en",
                     listOf(pedido.direccion, pedido.referencias)
                         .filter { it.isNotBlank() }
                         .joinToString("\n")
@@ -140,6 +151,7 @@ internal fun PanelHistorial(
                                 "Envío ${pedido.costoEnvio.comoPesos()}",
                             fontSize = 12.sp
                         )
+                        if (onCorregir != null) EnlaceCorregir { corrigiendo = true }
                     }
                     Text(pedido.total.comoPesos(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
                 }
@@ -165,6 +177,17 @@ internal fun PanelHistorial(
                 ) { Text("Marcar cobrado") }
             }
         }
+    }
+
+    if (corrigiendo && onCorregir != null) {
+        DialogoCompra(
+            pedido,
+            onGuardar = {
+                onCorregir(it)
+                corrigiendo = false
+            },
+            onCerrar = { corrigiendo = false }
+        )
     }
 }
 

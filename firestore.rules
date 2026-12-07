@@ -11,18 +11,23 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
-    // Al salir en camino registra lo que pagó y el turno con que lo pagó
+    function turno(turnoId) {
+      return get(/databases/$(database)/documents/turnos/$(turnoId)).data;
+    }
+
+    // Solo sale en camino con su caja abierta, registrando lo que pagó
     function salida() {
       let datos = request.resource.data;
       return resource.data.estado == 'ASIGNADO'
         && datos.estado == 'EN_CAMINO'
         && datos.enCaminoEn == request.time
         && cambios().hasOnly(['estado', 'enCaminoEn', 'compraPagada', 'turnoId'])
-        && datos.get('compraPagada', 0) is int
-        && datos.get('compraPagada', 0) >= 0
-        && datos.get('compraPagada', 0) <= 100000000
-        && datos.get('turnoId', request.auth.uid + '_00000000')
-          .matches(request.auth.uid + '_[0-9]{8}');
+        && datos.compraPagada is int
+        && datos.compraPagada >= 0
+        && datos.compraPagada <= 100000000
+        && datos.turnoId is string
+        && turno(datos.turnoId).repartidorId == request.auth.uid
+        && turno(datos.turnoId).abierta == true;
     }
 
     // Al entregar también se registra si se cobró y cómo pagó el cliente
@@ -51,6 +56,21 @@ service cloud.firestore {
         && cambios().hasOnly(['pagado', 'cobradoEn']);
     }
 
+    // Con la compra ya pagada el pedido no cambia de repartidor
+    function sinTraspaso() {
+      return !('compraPagada' in resource.data)
+        || !cambios().hasAny(['repartidorId', 'turnoId']);
+    }
+
+    // Corregir una compra ya entregada, mientras su caja siga abierta
+    function correccion() {
+      return resource.data.estado == 'ENTREGADO'
+        && cambios().hasOnly(['compraPagada'])
+        && request.resource.data.compraPagada is int
+        && request.resource.data.compraPagada >= 0
+        && turno(resource.data.turnoId).abierta == true;
+    }
+
     match /usuarios/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow read: if es('ADMIN');
@@ -68,17 +88,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Caja inicial del repartidor por día; id = uid_yyyyMMdd
+    // Cajas: las maneja el admin; el repartidor solo lee las suyas
     match /turnos/{id} {
-      allow read: if es('ADMIN');
-      // El repartidor puede consultar su turno aunque aún no exista
-      allow get: if es('REPARTIDOR') && id.matches(request.auth.uid + '_[0-9]{8}');
-      allow create, update: if es('ADMIN')
+      allow read: if es('ADMIN')
+        || (es('REPARTIDOR') && resource.data.repartidorId == request.auth.uid);
+      allow create: if es('ADMIN')
         && request.resource.data.keys().hasOnly(
-          ['repartidorId', 'repartidorNombre', 'dia', 'cajaInicial', 'abiertoEn', 'cerradoEn', 'entregado'])
-        && id == request.resource.data.repartidorId + '_' + request.resource.data.dia
-        && request.resource.data.cajaInicial is int
-        && request.resource.data.cajaInicial >= 0;
+          ['repartidorId', 'repartidorNombre', 'fondo', 'aportes', 'gastos', 'abierta', 'abiertoEn'])
+        && request.resource.data.fondo is int
+        && request.resource.data.fondo >= 0
+        && request.resource.data.abierta == true
+        && request.resource.data.abiertoEn == request.time;
+      // Una caja cerrada ya no cambia
+      allow update: if es('ADMIN')
+        && resource.data.abierta == true
+        && cambios().hasOnly(
+          ['aportes', 'gastos', 'abierta', 'cerradoEn', 'esperado', 'entregado', 'observaciones']);
       allow delete: if false;
     }
 
@@ -86,7 +111,8 @@ service cloud.firestore {
     match /clientes/{id} {
       allow read, delete: if es('ADMIN');
       allow create, update: if es('ADMIN')
-        && request.resource.data.keys().hasOnly(['nombre', 'telefono', 'direccion', 'referencias'])
+        && request.resource.data.keys().hasOnly(['nombre', 'telefono', 'direccion', 'referencias', 'otros'])
+        && request.resource.data.get('otros', []) is list
         && request.resource.data.nombre is string
         && request.resource.data.nombre.size() > 0;
     }
@@ -95,7 +121,8 @@ service cloud.firestore {
       allow read: if es('ADMIN')
         || (es('REPARTIDOR') && resource.data.repartidorId == request.auth.uid);
       allow create: if es('ADMIN');
-      allow update: if es('ADMIN') && (abierto() || cobro());
+      allow update: if es('ADMIN')
+        && ((abierto() && sinTraspaso()) || cobro() || correccion());
       allow update: if es('REPARTIDOR')
         && resource.data.repartidorId == request.auth.uid
         && (salida() || entrega());

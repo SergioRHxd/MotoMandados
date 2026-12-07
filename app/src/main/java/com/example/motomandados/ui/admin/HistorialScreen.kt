@@ -1,7 +1,10 @@
 package com.example.motomandados.ui.admin
 
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.BorderStroke
+import com.example.motomandados.ui.common.compartirTexto
+import androidx.compose.foundation.layout.ColumnScope
+import com.example.motomandados.data.model.Turno
 import com.example.motomandados.ui.common.Insignia
 import android.app.DatePickerDialog
 import androidx.compose.animation.animateColorAsState
@@ -72,12 +75,14 @@ import java.util.Calendar
 private val AmarilloSuave = Color(0xFFFDF2BC)
 private val VerdeSuave = Verde.copy(alpha = 0.28f)
 private val RojoSuave = Rojo.copy(alpha = 0.10f)
+private val VerdeFondo = Color(0xFFEAF3DF)
 
 @Composable
 fun HistorialScreen(
     viewModel: HistorialViewModel = viewModel(factory = AppViewModelFactory)
 ) {
-    var seccion by rememberSaveable { mutableIntStateOf(0) }
+    // Abre en "Todos"
+    var seccion by rememberSaveable { mutableIntStateOf(1) }
     val porCobrar by viewModel.porCobrar.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -312,19 +317,22 @@ private fun Todos(viewModel: HistorialViewModel) {
             }
         }
 
-        val titulo = when (filtro.periodo) {
-            Periodo.HOY -> "Hoy"
-            Periodo.AYER -> "Ayer"
-            Periodo.SEMANA -> "Esta semana"
-            Periodo.DIA -> filtro.dia.fechaCorta()
+        val semana = filtro.periodo == Periodo.SEMANA
+        if (semana) {
+            ResumenSemana(estado.pedidos)
+        } else {
+            val titulo = when (filtro.periodo) {
+                Periodo.HOY -> "Hoy"
+                Periodo.AYER -> "Ayer"
+                else -> filtro.dia.fechaCorta()
+            }
+            Text(
+                "$titulo · ${cuantosPedidos(estado.pedidos.size)}",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp)
+            )
         }
-        val n = estado.pedidos.size
-        Text(
-            "$titulo · $n ${if (n == 1) "pedido" else "pedidos"}",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp)
-        )
 
         if (!estado.cargando && estado.pedidos.isEmpty()) {
             EstadoVacio(
@@ -336,17 +344,34 @@ private fun Todos(viewModel: HistorialViewModel) {
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(estado.pedidos, key = { it.id }) { pedido ->
-                FilaHistorial(pedido, onClick = { abierto = pedido.id }, Modifier.animateItem())
+            if (semana) {
+                estado.pedidos.groupBy { inicioDelDia(it.creadoEn) }.forEach { (dia, lista) ->
+                    item(key = "dia-$dia") { EncabezadoDia(dia, lista) }
+                    items(lista, key = { it.id }) { pedido ->
+                        FilaHistorial(pedido, onClick = { abierto = pedido.id }, Modifier.animateItem())
+                    }
+                }
+            } else {
+                items(estado.pedidos, key = { it.id }) { pedido ->
+                    FilaHistorial(pedido, onClick = { abierto = pedido.id }, Modifier.animateItem())
+                }
             }
         }
     }
 
+    val turnosAbiertos by viewModel.turnosAbiertos.collectAsStateWithLifecycle()
     estado.pedidos.firstOrNull { it.id == abierto }?.let { pedido ->
         PanelHistorial(
             pedido,
             visual = visualDe(pedido),
             onCobrar = { porCobrar = pedido.id },
+            onCorregir = if ((pedido.estado == EstadoPedido.ENTREGADO ||
+                    pedido.estado == EstadoPedido.CANCELADO) &&
+                pedido.compraPagada != null &&
+                pedido.turnoId?.let { it in turnosAbiertos } == true
+            ) {
+                { viewModel.corregirCompra(pedido.id, it) }
+            } else null,
             onCerrar = { abierto = null }
         )
     }
@@ -378,23 +403,79 @@ private fun FilaHistorial(pedido: Pedido, onClick: () -> Unit, modifier: Modifie
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(8.dp).background(punto, CircleShape))
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            val cancelado = pedido.estado == EstadoPedido.CANCELADO
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Text(pedido.cliente, fontSize = 15.sp)
                 Text(
                     "${pedido.repartidorNombre ?: "Sin asignar"} · ${pedido.creadoEn.hora()}",
                     fontSize = 12.sp,
                     color = suave
                 )
+                if (!cancelado) {
+                    Text(
+                        "Compra ${pedido.compra.comoPesos()} · Total ${pedido.total.comoPesos()}",
+                        fontSize = 12.sp,
+                        color = suave
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
+                Text("Envío", fontSize = 11.sp, color = suave)
                 Text(
-                    if (pedido.estado == EstadoPedido.CANCELADO) "—" else pedido.total.comoPesos(),
-                    fontSize = 15.sp
+                    if (cancelado) "—" else pedido.costoEnvio.comoPesos(),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium
                 )
-                Spacer(Modifier.height(2.dp))
                 Pastilla(etiqueta, fondo, texto)
             }
         }
+    }
+}
+
+private fun cuantosPedidos(n: Int) = "$n ${if (n == 1) "pedido" else "pedidos"}"
+
+// Envíos de pedidos entregados, estén cobrados o no
+private fun enviosEntregados(lista: List<Pedido>): Long =
+    lista.filter { it.estado == EstadoPedido.ENTREGADO }.sumOf { it.costoEnvio }
+
+@Composable
+private fun ResumenSemana(pedidos: List<Pedido>) {
+    Surface(
+        color = VerdeFondo,
+        contentColor = Cafe,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Envíos de la semana", fontSize = 13.sp)
+                Text(cuantosPedidos(pedidos.size), fontSize = 12.sp, color = CafeSuave)
+            }
+            Text(enviosEntregados(pedidos).comoPesos(), fontSize = 22.sp)
+        }
+    }
+}
+
+@Composable
+private fun EncabezadoDia(dia: Long, lista: List<Pedido>) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            dia.encabezadoDia(),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            "${cuantosPedidos(lista.size)} · envíos ${enviosEntregados(lista).comoPesos()}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -421,134 +502,330 @@ private fun visualDe(pedido: Pedido): Visual = when {
 private fun Corte(viewModel: HistorialViewModel, pendiente: Long) {
     val dia by viewModel.diaCorte.collectAsStateWithLifecycle()
     val corte by viewModel.corte.collectAsStateWithLifecycle()
+    val cierre by viewModel.cierre.collectAsStateWithLifecycle()
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val esHoy = dia >= inicioDelDia(System.currentTimeMillis())
-    val porRepartidor = corte.cobrados
-        .groupBy { it.repartidorNombre ?: "Sin repartidor" }
-        .map { (nombre, lista) -> Triple(nombre, lista.sumOf { it.total }, lista) }
-        .sortedByDescending { it.second }
-    val mayor = porRepartidor.maxOfOrNull { it.second } ?: 1L
+    var confirmar by rememberSaveable { mutableStateOf(false) }
+    // Evita mostrar o guardar cifras del día anterior mientras cambia
+    val listo = !corte.cargando && corte.dia == dia && cierre.dia == dia
+    // Incluye a quien tiene caja aunque no haya cobrado
+    val cobros = corte.cobrados.groupBy { it.repartidorNombre ?: "Sin repartidor" }
+    val porRepartidor = (cobros.keys + corte.cajas.map { it.repartidorNombre })
+        .map { nombre -> nombre to cobros[nombre].orEmpty() }
+        .sortedByDescending { (_, lista) -> lista.sumOf { it.costoEnvio } }
 
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item(key = "dia") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Flecha(IconoIzquierda, "Día anterior", true) { viewModel.moverCorte(-1) }
-                Text(
-                    dia.etiquetaDia(),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
-                Flecha(IconoDerecha, "Día siguiente", !esHoy) { viewModel.moverCorte(1) }
-            }
-        }
-        item(key = "total") {
-            Surface(
-                color = Blanco,
-                shape = RoundedCornerShape(16.dp),
-                shadowElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    Modifier.padding(vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Cobrado", fontSize = 13.sp, color = suave)
-                    Text(corte.total.comoPesos(), fontSize = 36.sp)
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item(key = "dia") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Flecha(IconoIzquierda, "Día anterior", true) { viewModel.moverCorte(-1) }
                     Text(
-                        "${corte.entregas} ${if (corte.entregas == 1) "entrega" else "entregas"}" +
-                            " · ${corte.cancelados} " +
-                            (if (corte.cancelados == 1) "cancelado" else "cancelados"),
-                        fontSize = 13.sp,
-                        color = suave
+                        dia.etiquetaDia(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Flecha(IconoDerecha, "Día siguiente", !esHoy) { viewModel.moverCorte(1) }
+                }
+            }
+            item(key = "ganancia") { Ganancia(corte) }
+            item(key = "desglose") {
+                Column {
+                    TarjetaCorte {
+                        LineaCorte("Cobrado a clientes", corte.total.comoPesos())
+                        LineaCorte("Efectivo", corte.efectivo.comoPesos())
+                        LineaCorte("Transferencia", corte.transferencia.comoPesos())
+                        LineaCorte("Por cobrar del día", corte.porCobrarDia.comoPesos())
+                    }
+                    Text(
+                        "Deuda total acumulada: ${pendiente.comoPesos()}",
+                        fontSize = 12.sp,
+                        color = suave,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 4.dp)
                     )
                 }
             }
-        }
-        item(key = "desglose") {
-            Column {
-                // Las tres tarjetas conservan la misma altura
-                Row(
-                    Modifier.height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val igual = Modifier.weight(1f).fillMaxHeight()
-                    Cifra("Efectivo", corte.efectivo.comoPesos(), Amarillo, Cafe, igual)
-                    Cifra("Transferencia", corte.transferencia.comoPesos(), Verde, Cafe, igual)
-                    Cifra("Por cobrar del día", corte.porCobrarDia.comoPesos(), Rojo, Blanco, igual)
+            if (!corte.cargando && porRepartidor.isEmpty()) {
+                item(key = "vacio") {
+                    EstadoVacio(
+                        if (corte.error) "No se pudo cargar el corte."
+                        else "Sin cobros este día."
+                    )
                 }
-                Text(
-                    "Deuda total acumulada: ${pendiente.comoPesos()}",
-                    fontSize = 12.sp,
-                    color = suave,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 4.dp)
-                )
-            }
-        }
-        if (!corte.cargando && corte.cobrados.isEmpty()) {
-            item(key = "vacio") {
-                EstadoVacio(
-                    if (corte.error) "No se pudo cargar el corte."
-                    else "Sin cobros este día."
-                )
-            }
-        } else {
-            item(key = "titulo") {
-                Text("Por repartidor", fontSize = 13.sp, color = Rojo, modifier = Modifier.padding(start = 4.dp))
-            }
-            item(key = "repartidores") {
-                Surface(
-                    color = Blanco,
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        porRepartidor.forEach { (nombre, total, lista) ->
-                            val efectivo = lista
-                                .filter { it.formaPago.name == "EFECTIVO" }
-                                .sumOf { it.total }
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(nombre, fontSize = 16.sp)
-                                        Text(
-                                            "${lista.size} ${if (lista.size == 1) "cobro" else "cobros"}" +
-                                                " · efectivo ${efectivo.comoPesos()}",
-                                            fontSize = 12.sp,
-                                            color = suave
-                                        )
-                                    }
-                                    Text(total.comoPesos(), fontSize = 18.sp)
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(GrisCalido)
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth(total.toFloat() / mayor)
-                                            .height(4.dp)
-                                            .background(Verde)
-                                    )
-                                }
-                            }
+            } else {
+                item(key = "titulo") { TituloSeccion("Por repartidor") }
+                item(key = "repartidores") {
+                    TarjetaCorte(separacion = 12) {
+                        porRepartidor.forEach { (nombre, lista) ->
+                            FilaRepartidor(
+                                nombre,
+                                lista,
+                                corte.cajas.filter { it.repartidorNombre == nombre }
+                            )
                         }
                     }
                 }
             }
+            if (corte.cobrados.isNotEmpty()) {
+                item(key = "titulo-envios") { TituloSeccion("Envíos del día") }
+                item(key = "envios") {
+                    TarjetaCorte {
+                        corte.cobrados.sortedByDescending { it.cobradoEn }.forEachIndexed { i, pedido ->
+                            if (i > 0) HorizontalDivider(color = GrisCalido)
+                            FilaEnvio(pedido)
+                        }
+                    }
+                }
+            }
+        }
+        if (listo && !corte.error) {
+            PieCorte(corte, cierre, onCerrar = { confirmar = true })
+        }
+    }
+
+    if (confirmar && listo) {
+        val actualizar = cierre.guardado != null
+        val deCuando = if (esHoy) "de hoy" else "del ${dia.fechaCorta()}"
+        AlertDialog(
+            onDismissRequest = { confirmar = false },
+            title = { Text("¿${if (actualizar) "Actualizar" else "Cerrar"} el corte $deCuando?") },
+            text = {
+                Text(
+                    "Ganancia ${corte.ganancia.comoPesos()}, gastos ${corte.gastos.comoPesos()}, " +
+                        "queda ${conSigno(corte.queda)}. El corte queda guardado con la fecha y hora."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.cerrarCorte(corte)
+                    confirmar = false
+                }) { Text(if (actualizar) "Actualizar corte" else "Cerrar corte", color = Cafe) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmar = false }) { Text("Cancelar", color = CafeSuave) }
+            }
+        )
+    }
+}
+
+private fun conSigno(importe: Long): String =
+    if (importe < 0) "− ${(-importe).comoPesos()}" else importe.comoPesos()
+
+@Composable
+private fun Ganancia(corte: CorteUi) {
+    Surface(
+        color = VerdeFondo,
+        contentColor = Cafe,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Ganancia del día (envíos)", fontSize = 13.sp)
+            Text(corte.ganancia.comoPesos(), fontSize = 40.sp)
+            val envios = corte.cobrados.size
+            Text(
+                "$envios ${if (envios == 1) "envío" else "envíos"} · ${corte.cancelados} " +
+                    if (corte.cancelados == 1) "cancelado" else "cancelados",
+                fontSize = 12.sp,
+                color = CafeSuave
+            )
+            HorizontalDivider(
+                Modifier.padding(top = 10.dp, bottom = 4.dp),
+                color = Verde.copy(alpha = 0.4f)
+            )
+            LineaCorte("Gastos", "− ${corte.gastos.comoPesos()}")
+            LineaCorte("Queda al negocio", conSigno(corte.queda), destacada = true)
+        }
+    }
+}
+
+@Composable
+private fun LineaCorte(etiqueta: String, valor: String, destacada: Boolean = false) {
+    val peso = if (destacada) FontWeight.Medium else FontWeight.Normal
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(
+            etiqueta,
+            fontSize = 13.sp,
+            fontWeight = peso,
+            color = if (destacada) Cafe else CafeSuave,
+            modifier = Modifier.weight(1f)
+        )
+        Text(valor, fontSize = 13.sp, fontWeight = peso, color = Cafe)
+    }
+}
+
+@Composable
+private fun TarjetaCorte(separacion: Int = 0, contenido: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = Blanco,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(separacion.dp),
+            content = contenido
+        )
+    }
+}
+
+@Composable
+private fun TituloSeccion(texto: String) {
+    Text(texto, fontSize = 13.sp, color = Rojo, modifier = Modifier.padding(start = 4.dp))
+}
+
+@Composable
+private fun FilaRepartidor(nombre: String, lista: List<Pedido>, cajas: List<Turno>) {
+    // Lo que el repartidor cobró al entregar
+    val cobrado = lista.filter { it.cobradoAlEntregar }.sumOf { it.total }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(nombre, fontSize = 16.sp)
+                Text(
+                    "${lista.size} ${if (lista.size == 1) "envío" else "envíos"}" +
+                        " · cobró ${cobrado.comoPesos()}",
+                    fontSize = 12.sp,
+                    color = CafeSuave
+                )
+            }
+            Text(lista.sumOf { it.costoEnvio }.comoPesos(), fontSize = 18.sp)
+        }
+        cajas.forEach { EstadoCaja(it) }
+    }
+}
+
+@Composable
+private fun FilaEnvio(pedido: Pedido) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(pedido.cliente, fontSize = 14.sp)
+            Text(
+                "${pedido.repartidorNombre ?: "Sin repartidor"} · ${pedido.cobradoEn.hora()}" +
+                    " · ${pedido.formaPago.etiqueta}",
+                fontSize = 12.sp,
+                color = CafeSuave
+            )
+        }
+        Text(pedido.costoEnvio.comoPesos(), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// Botón fijo para cerrar o actualizar el corte del día
+@Composable
+private fun PieCorte(corte: CorteUi, cierre: CierreUi, onCerrar: () -> Unit) {
+    val guardado = cierre.guardado
+    val sinCambios = guardado != null && guardado.copy(cerradoEn = 0) == corte.paraGuardar()
+    val modificador = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)
+    when {
+        cierre.error || corte.sinCajas -> Aviso("No se pudo leer el corte. Revisa las reglas.", modificador)
+        guardado != null && sinCambios -> {
+            val cuando = if (inicioDelDia(guardado.cerradoEn) == corte.dia) guardado.cerradoEn.hora()
+            else "${guardado.cerradoEn.fechaCorta()} ${guardado.cerradoEn.hora()}"
+            val context = LocalContext.current
+            Column(modificador) {
+                Surface(
+                    color = GrisCalido,
+                    contentColor = Cafe,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "✓ Corte cerrado · $cuando",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                OutlinedButton(
+                    onClick = { context.compartirTexto(resumenCorte(corte)) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Verde),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Verde.copy(alpha = 0.12f),
+                        contentColor = Cafe
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) { Text("Compartir por WhatsApp") }
+            }
+        }
+        guardado == null && corte.vacio -> Unit
+        else -> Column(modificador) {
+            val motivo = when {
+                cierre.cajasAbiertas == 1 -> "Falta cerrar 1 caja."
+                cierre.cajasAbiertas > 1 -> "Faltan cerrar ${cierre.cajasAbiertas} cajas."
+                cierre.enCamino == 1 -> "Hay 1 pedido en camino."
+                cierre.enCamino > 1 -> "Hay ${cierre.enCamino} pedidos en camino."
+                else -> null
+            }
+            motivo?.let { Aviso(it, Modifier.fillMaxWidth().padding(bottom = 6.dp)) }
+            Button(
+                onClick = onCerrar,
+                enabled = motivo == null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Rojo,
+                    contentColor = Blanco,
+                    disabledContainerColor = GrisCalido,
+                    disabledContentColor = CafeSuave
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp)
+            ) {
+                Text(if (guardado == null) "Cerrar corte" else "Actualizar corte")
+            }
+        }
+    }
+}
+
+private fun resumenCorte(c: CorteUi): String =
+    "Corte · ${c.dia.diaLargo()}\n" +
+        "Envíos: ${c.cobrados.size}\n" +
+        "Ganancia: ${c.ganancia.comoPesos()}\n" +
+        "Gastos: ${c.gastos.comoPesos()}\n" +
+        "Queda: ${conSigno(c.queda)}\n\n" +
+        "Cobrado: ${c.total.comoPesos()}\n" +
+        "Efectivo: ${c.efectivo.comoPesos()}\n" +
+        "Transferencia: ${c.transferencia.comoPesos()}\n" +
+        "Por cobrar: ${c.porCobrarDia.comoPesos()}"
+
+@Composable
+private fun Aviso(texto: String, modifier: Modifier) {
+    Text(texto, fontSize = 12.sp, color = CafeSuave, textAlign = TextAlign.Center, modifier = modifier)
+}
+
+@Composable
+private fun EstadoCaja(turno: Turno) {
+    val diferencia = turno.entregado - turno.esperado
+    val texto = when {
+        turno.abierta -> "Caja abierta"
+        diferencia < 0 -> "Caja cerrada · entregó ${turno.entregado.comoPesos()} · " +
+            "faltaron ${(-diferencia).comoPesos()}"
+        diferencia > 0 -> "Caja cerrada · entregó ${turno.entregado.comoPesos()} · " +
+            "sobraron ${diferencia.comoPesos()}"
+        else -> "Caja cerrada · entregó ${turno.entregado.comoPesos()} · completo"
+    }
+    Column(Modifier.padding(top = 5.dp)) {
+        Text(
+            texto,
+            fontSize = 12.sp,
+            color = if (!turno.abierta && diferencia < 0) Rojo else CafeSuave
+        )
+        if (turno.observaciones.isNotBlank()) {
+            Text(turno.observaciones, fontSize = 12.sp, color = CafeSuave)
         }
     }
 }

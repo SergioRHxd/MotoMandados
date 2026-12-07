@@ -24,5 +24,22 @@ fun Context.enviarWhatsApp(telefono: String, mensaje: String? = null) {
     abrir(Intent.ACTION_VIEW, "https://wa.me/$numero$texto")
 }
 
+// Abre WhatsApp con el texto listo; si no está instalado, el selector del sistema
+fun Context.compartirTexto(texto: String) {
+    val envio = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, texto)
+    }
+    try {
+        startActivity(Intent(envio).setPackage("com.whatsapp"))
+    } catch (e: ActivityNotFoundException) {
+        try {
+            startActivity(Intent.createChooser(envio, null))
+        } catch (e2: ActivityNotFoundException) {
+            Toast.makeText(this, "No hay una app para compartir", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 fun Context.verEnMapa(direccion: String) =
     abrir(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode("$direccion, Amatitán, Jalisco")}")

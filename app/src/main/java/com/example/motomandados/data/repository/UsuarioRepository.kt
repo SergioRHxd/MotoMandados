@@ -70,8 +70,27 @@ class UsuarioRepository(
         usuarios.document(id).update("activo", activo).addOnFailureListener { alFallar() }
     }
 
-    fun cambiarTelefono(id: String, telefono: String) {
-        usuarios.document(id).update("telefono", telefono).addOnFailureListener { alFallar() }
+    fun cambiarDatos(id: String, nombre: String, telefono: String) {
+        usuarios.document(id).update(mapOf("nombre" to nombre, "telefono" to telefono))
+            .addOnFailureListener { alFallar() }
+    }
+
+    // Perfil de una cuenta, sea admin o repartidor
+    fun perfil(uid: String): Flow<Cuenta?> = callbackFlow {
+        val registro = usuarios.document(uid).addSnapshotListener { doc, error ->
+            if (error != null) close(error)
+            else if (doc != null) trySend(
+                if (!doc.exists()) null
+                else Cuenta(
+                    id = doc.id,
+                    nombre = doc.getString("nombre").orEmpty(),
+                    usuario = doc.getString("usuario").orEmpty(),
+                    activo = doc.getBoolean("activo") == true,
+                    telefono = doc.getString("telefono").orEmpty()
+                )
+            )
+        }
+        awaitClose { registro.remove() }
     }
 
     private companion object {

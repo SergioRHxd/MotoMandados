@@ -1,5 +1,10 @@
 package com.example.motomandados.ui.admin
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import com.example.motomandados.data.model.Repartidor
+import com.example.motomandados.data.model.ResumenCaja
+import com.example.motomandados.data.model.calcularCaja
 import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.push.Avisos
 import kotlinx.coroutines.flow.emitAll
@@ -30,7 +35,8 @@ data class FilaRepartidor(
     // Cifras de lo entregado hoy
     val entregas: Int = 0,
     val efectivo: Long = 0,
-    val faltaPago: Long = 0
+    val faltaPago: Long = 0,
+    val caja: ResumenCaja = ResumenCaja()
 )
 
 data class ClaveUiState(val guardando: Boolean = false, val error: String? = null, val lista: Boolean = false)
@@ -47,24 +53,27 @@ data class AltaUiState(
     val creado: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class RepartidoresViewModel(
     private val usuarios: UsuarioRepository,
-    pedidos: PedidoRepository,
+    private val pedidos: PedidoRepository,
     private val avisos: Avisos
 ) : ViewModel() {
-    private val entregadosHoy = flow {
-        val hoy = inicioDelDia(System.currentTimeMillis())
-        emitAll(pedidos.entregadosEntre(hoy, sumarDias(hoy, 1)))
-    }
+    private val entregadosHoy = diaActual()
+        .flatMapLatest { hoy -> pedidos.entregadosEntre(hoy, sumarDias(hoy, 1)) }
+
+    // Si las cajas fallan, la lista se muestra igual
+    private val cajas = pedidos.cajasAbiertas().catch { emit(emptyList()) }
 
     val uiState = combine(
-        usuarios.cuentas(), pedidos.activos(), entregadosHoy
-    ) { cuentas, activos, entregados ->
+        usuarios.cuentas(), pedidos.activos(), entregadosHoy, cajas
+    ) { cuentas, activos, entregados, abiertas ->
         RepartidoresUiState(
             cargando = false,
             filas = cuentas.sortedBy { it.nombre.lowercase() }.map { cuenta ->
                 val suyos = activos.filter { it.repartidorId == cuenta.id }
                 val hechos = entregados.filter { it.repartidorId == cuenta.id }
+                val abierta = abiertas.firstOrNull { it.turno.repartidorId == cuenta.id }
                 FilaRepartidor(
                     cuenta,
                     pendientes = suyos.size,
@@ -73,13 +82,25 @@ class RepartidoresViewModel(
                     efectivo = hechos
                         .filter { it.cobradoAlEntregar && it.formaPago == FormaPago.EFECTIVO }
                         .sumOf { it.total },
-                    faltaPago = hechos.filter { !it.pagado }.sumOf { it.total }
+                    faltaPago = hechos.filter { !it.pagado }.sumOf { it.total },
+                    caja = calcularCaja(abierta?.turno, abierta?.pedidos.orEmpty(), suyos)
                 )
             }
         )
     }
         .catch { emit(RepartidoresUiState(cargando = false, error = true)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RepartidoresUiState())
+
+    fun abrirCaja(cuenta: Cuenta, fondo: Long) =
+        pedidos.abrirCaja(Repartidor(cuenta.id, cuenta.nombre), fondo)
+
+    fun darDinero(turnoId: String, importe: Long) = pedidos.darDinero(turnoId, importe)
+
+    fun registrarGasto(turnoId: String, concepto: String, importe: Long) =
+        pedidos.registrarGasto(turnoId, concepto, importe)
+
+    fun cerrarCaja(turnoId: String, esperado: Long, entregado: Long, observaciones: String) =
+        pedidos.cerrarCaja(turnoId, esperado, entregado, observaciones)
 
     private val _alta = MutableStateFlow(AltaUiState())
     val alta = _alta.asStateFlow()
@@ -112,8 +133,8 @@ class RepartidoresViewModel(
         if (!_clave.value.guardando) _clave.value = ClaveUiState()
     }
 
-    fun cambiarTelefono(id: String, telefono: String) =
-        usuarios.cambiarTelefono(id, telefono.trim())
+    fun cambiarDatos(id: String, nombre: String, telefono: String) =
+        usuarios.cambiarDatos(id, nombre.trim(), telefono.trim())
 
     fun crear(nombre: String, usuario: String, contrasena: String, telefono: String) {
         if (_alta.value.guardando) return

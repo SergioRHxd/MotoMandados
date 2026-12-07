@@ -1,34 +1,46 @@
 package com.example.motomandados.data.model
 
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+data class Gasto(val concepto: String, val importe: Long, val en: Long)
 
-// Caja que el admin entrega al repartidor al iniciar el día
+// Caja de un repartidor: abierta hasta que el admin la cierra
 data class Turno(
     val id: String,
     val repartidorId: String,
     val repartidorNombre: String,
-    val dia: String,
-    val cajaInicial: Long
+    val fondo: Long,
+    val aportes: Long = 0,
+    val gastos: List<Gasto> = emptyList(),
+    val abierta: Boolean = true,
+    val abiertoEn: Long = 0,
+    val cerradoEn: Long = 0,
+    // Se fijan al cerrar
+    val esperado: Long = 0,
+    val entregado: Long = 0,
+    val observaciones: String = ""
 )
 
-fun claveDia(ms: Long): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(ms))
-
-fun idTurno(uid: String, ms: Long = System.currentTimeMillis()): String = "${uid}_${claveDia(ms)}"
+data class CajaAbierta(val turno: Turno, val pedidos: List<Pedido>)
 
 // Dinero del repartidor en el turno; importes en centavos
 data class ResumenCaja(
-    val cajaInicial: Long = 0,
+    val turno: Turno? = null,
     val compras: Long = 0,
-    val cobrado: Long = 0,
+    val cobradoProductos: Long = 0,
+    val cobradoEnvios: Long = 0,
+    val transferencia: Long = 0,
+    val faltaPago: Long = 0,
     val porCobrar: Long = 0,
     val envios: Long = 0,
     // Compras estimadas de pedidos asignados que aún no paga
     val comprometido: Long = 0,
-    val conCaja: Boolean = false
+    val entregas: Int = 0
 ) {
-    val enMano: Long get() = cajaInicial - compras + cobrado
+    val conCaja: Boolean get() = turno != null
+    // Fondo inicial más lo que se le dio después
+    val fondo: Long get() = (turno?.fondo ?: 0) + (turno?.aportes ?: 0)
+    val gastos: Long get() = turno?.gastos?.sumOf { it.importe } ?: 0
+    val cobrado: Long get() = cobradoProductos + cobradoEnvios
+    val enMano: Long get() = fondo - compras + cobrado - gastos
     val alCerrar: Long get() = enMano + porCobrar
     val disponible: Long get() = enMano - comprometido
 }
@@ -37,16 +49,23 @@ data class ResumenCaja(
 fun calcularCaja(turno: Turno?, pedidosTurno: List<Pedido>, asignados: List<Pedido>): ResumenCaja {
     val vigentes = pedidosTurno.filter { it.estado != EstadoPedido.CANCELADO }
     val efectivo = vigentes.filter { it.formaPago == FormaPago.EFECTIVO }
+    val enEfectivo = efectivo.filter { it.cobradoAlEntregar }
+    val entregados = vigentes.filter { it.estado == EstadoPedido.ENTREGADO }
     return ResumenCaja(
-        cajaInicial = turno?.cajaInicial ?: 0,
+        turno = turno,
         // Una compra hecha cuenta aunque el pedido se cancele después
         compras = pedidosTurno.sumOf { it.compraPagada ?: 0 },
-        cobrado = efectivo.filter { it.cobradoAlEntregar }.sumOf { it.total },
+        cobradoProductos = enEfectivo.sumOf { it.compra },
+        cobradoEnvios = enEfectivo.sumOf { it.costoEnvio },
+        transferencia = vigentes
+            .filter { it.formaPago == FormaPago.TRANSFERENCIA && it.cobradoAlEntregar }
+            .sumOf { it.total },
+        faltaPago = entregados.filter { !it.pagado }.sumOf { it.total },
         porCobrar = efectivo.filter { !it.pagado }.sumOf { it.total },
         envios = vigentes.sumOf { it.costoEnvio },
         comprometido = asignados
             .filter { it.estado == EstadoPedido.ASIGNADO && it.compraPagada == null }
             .sumOf { it.costoCompra },
-        conCaja = turno != null
+        entregas = entregados.size
     )
 }

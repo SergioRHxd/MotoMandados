@@ -1,5 +1,6 @@
 package com.example.motomandados.ui.admin
 
+import com.example.motomandados.data.model.Lugar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.motomandados.data.model.Cliente
@@ -28,9 +29,12 @@ class ClientesViewModel(private val repository: ClienteRepository) : ViewModel()
             if (cliente.id.isEmpty()) {
                 uiState.value.clientes.coincidente(cliente.nombre, cliente.telefono)
             } else null
+        // El formulario no edita los otros lugares: se conservan
+        val actual = previo ?: uiState.value.clientes.firstOrNull { it.id == cliente.id }
+        val completo = cliente.copy(otros = actual?.otros.orEmpty())
         repository.guardar(
-            if (previo == null) cliente
-            else cliente.copy(
+            if (previo == null) completo
+            else completo.copy(
                 id = previo.id,
                 telefono = cliente.telefono.ifBlank { previo.telefono },
                 direccion = cliente.direccion.ifBlank { previo.direccion },
@@ -40,4 +44,9 @@ class ClientesViewModel(private val repository: ClienteRepository) : ViewModel()
     }
 
     fun borrar(id: String) = repository.borrar(id)
+
+    fun quitarLugar(id: String, lugar: Lugar) {
+        val cliente = uiState.value.clientes.firstOrNull { it.id == id } ?: return
+        repository.guardar(cliente.copy(otros = cliente.otros - lugar))
+    }
 }

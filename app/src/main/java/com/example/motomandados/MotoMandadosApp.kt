@@ -1,5 +1,7 @@
 package com.example.motomandados
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.motomandados.ui.admin.AvisoFallido
 import android.app.Application
 import android.widget.Toast
 import kotlinx.coroutines.MainScope
@@ -29,6 +31,9 @@ class MotoMandadosApp : Application() {
     }
     val sesiones by lazy { SesionRepository() }
     val avisos by lazy { Avisos() }
+
+    // Aviso que no salió; lo muestra la pantalla de pedidos del admin
+    val avisoFallido = MutableStateFlow<AvisoFallido?>(null)
 
     // Trabajo que debe seguir aunque se cierre la pantalla que lo inició
     val alcance = MainScope()

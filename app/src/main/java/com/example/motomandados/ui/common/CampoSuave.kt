@@ -1,5 +1,6 @@
 package com.example.motomandados.ui.common
 
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +20,7 @@ fun CampoSuave(
     modifier: Modifier = Modifier.fillMaxWidth(),
     teclado: KeyboardOptions = KeyboardOptions.Default,
     fondo: Color = Color(0xFFF7F5E6),
+    transformacion: VisualTransformation = VisualTransformation.None,
     onCambio: (String) -> Unit
 ) {
     TextField(
@@ -27,6 +29,7 @@ fun CampoSuave(
         label = { Text(etiqueta) },
         singleLine = true,
         keyboardOptions = teclado,
+        visualTransformation = transformacion,
         shape = RoundedCornerShape(12.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = fondo,

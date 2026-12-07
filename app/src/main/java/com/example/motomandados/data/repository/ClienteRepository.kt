@@ -1,5 +1,6 @@
 package com.example.motomandados.data.repository
 
+import com.example.motomandados.data.model.Lugar
 import com.example.motomandados.data.model.Cliente
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
@@ -23,7 +24,14 @@ class ClienteRepository(
                         nombre = it.getString("nombre").orEmpty(),
                         telefono = it.getString("telefono").orEmpty(),
                         direccion = it.getString("direccion").orEmpty(),
-                        referencias = it.getString("referencias").orEmpty()
+                        referencias = it.getString("referencias").orEmpty(),
+                        otros = (it.get("otros") as? List<*>).orEmpty().mapNotNull { dato ->
+                            val lugar = dato as? Map<*, *> ?: return@mapNotNull null
+                            Lugar(
+                                direccion = lugar["direccion"] as? String ?: "",
+                                referencias = lugar["referencias"] as? String ?: ""
+                            )
+                        }
                     )
                 }.sortedBy { cliente -> cliente.nombre.lowercase() }
             )
@@ -39,7 +47,10 @@ class ClienteRepository(
                 "nombre" to cliente.nombre,
                 "telefono" to cliente.telefono,
                 "direccion" to cliente.direccion,
-                "referencias" to cliente.referencias
+                "referencias" to cliente.referencias,
+                "otros" to cliente.otros.map {
+                    mapOf("direccion" to it.direccion, "referencias" to it.referencias)
+                }
             )
         ).addOnFailureListener { alFallar() }
     }

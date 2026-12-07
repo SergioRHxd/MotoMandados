@@ -1,5 +1,6 @@
 package com.example.motomandados.data.auth
 
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
@@ -34,6 +35,13 @@ class SesionRepository(
             throw CuentaNoAutorizada()
         }
         return Sesion(uid, doc.getString("nombre").orEmpty(), rol)
+    }
+
+    // Confirma la contraseña actual antes de cambiarla
+    suspend fun cambiarClave(actual: String, nueva: String) {
+        val usuario = auth.currentUser ?: throw CuentaNoAutorizada()
+        usuario.reauthenticate(EmailAuthProvider.getCredential(usuario.email.orEmpty(), actual)).await()
+        usuario.updatePassword(nueva).await()
     }
 
     fun salir() = auth.signOut()

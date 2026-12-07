@@ -1,13 +1,19 @@
 package com.example.motomandados.data.repository
 
+import com.example.motomandados.data.model.CorteGuardado
+import com.google.firebase.firestore.FieldPath
+import com.example.motomandados.data.model.CajaAbierta
+import com.example.motomandados.data.model.Gasto
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import com.example.motomandados.data.model.EstadoPedido
 import com.example.motomandados.data.model.FormaPago
 import com.example.motomandados.data.model.Pedido
 import com.example.motomandados.data.model.Repartidor
 import com.example.motomandados.data.model.TipoPedido
 import com.example.motomandados.data.model.Turno
-import com.example.motomandados.data.model.claveDia
-import com.example.motomandados.data.model.idTurno
 import com.google.firebase.firestore.DocumentReference
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.DocumentSnapshot
@@ -47,11 +53,6 @@ class PedidoRepository(
             .whereIn("estado", listOf(EstadoPedido.ASIGNADO.name, EstadoPedido.EN_CAMINO.name))
     ) { it.aPedido() }
 
-    // Pedidos pagados con la caja de un turno (solo igualdades: no requiere índice compuesto)
-    fun delTurno(uid: String, turnoId: String): Flow<List<Pedido>> = observar(
-        pedidos.whereEqualTo("repartidorId", uid).whereEqualTo("turnoId", turnoId)
-    ) { it.aPedido() }
-
     // Requiere el índice compuesto repartidorId + entregadoEn
     fun entregadosDeRepartidor(uid: String, desde: Long, hasta: Long): Flow<List<Pedido>> =
         observar(
@@ -74,9 +75,6 @@ class PedidoRepository(
 
     fun canceladosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("canceladoEn", desde, hasta)
 
-    // Pedidos que salieron en camino (compra pagada) en el rango
-    fun compradosEntre(desde: Long, hasta: Long): Flow<List<Pedido>> = entre("enCaminoEn", desde, hasta)
-
     // Rango [desde, hasta) sobre un solo campo: no requiere índice compuesto
     private fun entre(campo: String, desde: Long, hasta: Long): Flow<List<Pedido>> = observar(
         pedidos
@@ -95,28 +93,101 @@ class PedidoRepository(
         )
     }
 
-    fun turno(id: String): Flow<Turno?> = callbackFlow {
-        val registro = turnos.document(id).addSnapshotListener { doc, error ->
-            if (error != null) close(error)
-            else trySend(doc?.takeIf { it.exists() }?.aTurno())
+    // ---------- Caja ----------
+
+    // Consultas solo con igualdades: no requieren índice compuesto
+    fun turnoAbierto(uid: String): Flow<Turno?> = observar(
+        turnos.whereEqualTo("repartidorId", uid).whereEqualTo("abierta", true)
+    ) { it.aTurno() }.map { lista -> lista.maxByOrNull { it.abiertoEn } }
+
+    fun turnosAbiertos(): Flow<List<Turno>> =
+        observar(turnos.whereEqualTo("abierta", true)) { it.aTurno() }
+
+    fun turnosAbiertosEntre(desde: Long, hasta: Long): Flow<List<Turno>> = observar(
+        turnos
+            .whereGreaterThanOrEqualTo("abiertoEn", Timestamp(Date(desde)))
+            .whereLessThan("abiertoEn", Timestamp(Date(hasta)))
+    ) { it.aTurno() }
+
+    fun delTurno(uid: String, turnoId: String): Flow<List<Pedido>> = observar(
+        pedidos.whereEqualTo("repartidorId", uid).whereEqualTo("turnoId", turnoId)
+    ) { it.aPedido() }
+
+    // Cajas abiertas con los pedidos de cada una
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun cajasAbiertas(): Flow<List<CajaAbierta>> = turnosAbiertos().flatMapLatest { abiertos ->
+        if (abiertos.isEmpty()) flowOf(emptyList())
+        else observar(
+            // Firestore admite hasta 30 valores en whereIn
+            pedidos.whereIn("turnoId", abiertos.map { it.id }.take(30))
+        ) { it.aPedido() }.map { lista ->
+            abiertos.map { turno -> CajaAbierta(turno, lista.filter { it.turnoId == turno.id }) }
         }
-        awaitClose { registro.remove() }
     }
 
-    fun turnosDelDia(ms: Long): Flow<List<Turno>> =
-        observar(turnos.whereEqualTo("dia", claveDia(ms))) { it.aTurno() }
-
-    // Abre o corrige la caja de hoy; se usará desde Repartidores
-    fun abrirTurno(repartidor: Repartidor, cajaInicial: Long): Task<Void> =
-        turnos.document(idTurno(repartidor.id)).set(
+    fun abrirCaja(repartidor: Repartidor, fondo: Long) {
+        turnos.add(
             mapOf(
                 "repartidorId" to repartidor.id,
                 "repartidorNombre" to repartidor.nombre,
-                "dia" to claveDia(System.currentTimeMillis()),
-                "cajaInicial" to cajaInicial,
+                "fondo" to fondo,
+                "aportes" to 0L,
+                "gastos" to emptyList<Any>(),
+                "abierta" to true,
                 "abiertoEn" to FieldValue.serverTimestamp()
             )
         ).vigilar()
+    }
+
+    fun darDinero(turnoId: String, importe: Long) {
+        turnos.document(turnoId).update("aportes", FieldValue.increment(importe)).vigilar()
+    }
+
+    fun registrarGasto(turnoId: String, concepto: String, importe: Long) {
+        // La hora evita que dos gastos iguales se fundan en uno
+        val gasto = mapOf(
+            "concepto" to concepto,
+            "importe" to importe,
+            "en" to System.currentTimeMillis()
+        )
+        turnos.document(turnoId).update("gastos", FieldValue.arrayUnion(gasto)).vigilar()
+    }
+
+    fun cerrarCaja(turnoId: String, esperado: Long, entregado: Long, observaciones: String) {
+        turnos.document(turnoId).update(
+            mapOf(
+                "abierta" to false,
+                "cerradoEn" to FieldValue.serverTimestamp(),
+                "esperado" to esperado,
+                "entregado" to entregado,
+                "observaciones" to observaciones
+            )
+        ).vigilar()
+    }
+
+    fun corregirCompra(pedidoId: String, importe: Long): Task<Void> =
+        pedidos.document(pedidoId).update("compraPagada", importe).vigilar()
+
+    // ---------- Corte del día ----------
+
+    // Como consulta para recibir lista vacía cuando el día aún no tiene corte
+    fun corteGuardado(clave: String): Flow<CorteGuardado?> = observar(
+        db.collection("cortes").whereEqualTo(FieldPath.documentId(), clave)
+    ) { it.aCorte() }.map { it.firstOrNull() }
+
+    fun guardarCorte(clave: String, corte: CorteGuardado) {
+        db.collection("cortes").document(clave).set(
+            mapOf(
+                "ganancia" to corte.ganancia,
+                "gastos" to corte.gastos,
+                "envios" to corte.envios,
+                "cobrado" to corte.cobrado,
+                "efectivo" to corte.efectivo,
+                "transferencia" to corte.transferencia,
+                "cerradoEn" to FieldValue.serverTimestamp()
+            )
+        ).vigilar()
+    }
 
     suspend fun obtener(id: String): Pedido? = pedidos.document(id).get().await().aPedido()
 
@@ -162,6 +233,7 @@ class PedidoRepository(
         "telefono" to pedido.telefono,
         "detalle" to pedido.detalle,
         "referencias" to pedido.referencias,
+        "origen" to pedido.origen,
         "costoCompra" to pedido.costoCompra,
         "costoEnvio" to pedido.costoEnvio,
         "formaPago" to pedido.formaPago.name
@@ -174,10 +246,7 @@ class PedidoRepository(
                 "repartidorId" to repartidor.id,
                 "repartidorNombre" to repartidor.nombre,
                 "estado" to EstadoPedido.ASIGNADO.name,
-                "asignadoEn" to FieldValue.serverTimestamp(),
-                // La compra la hará el nuevo repartidor con su caja
-                "compraPagada" to FieldValue.delete(),
-                "turnoId" to FieldValue.delete()
+                "asignadoEn" to FieldValue.serverTimestamp()
             )
         ).vigilar()
 
@@ -246,6 +315,7 @@ class PedidoRepository(
             formaPago = FormaPago.entries.firstOrNull { it.name == getString("formaPago") }
                 ?: FormaPago.EFECTIVO,
             referencias = getString("referencias").orEmpty(),
+            origen = getString("origen").orEmpty(),
             pagado = getBoolean("pagado") == true,
             entregadoEn = marca("entregadoEn"),
             cobradoEn = marca("cobradoEn"),
@@ -262,8 +332,32 @@ class PedidoRepository(
         id = id,
         repartidorId = getString("repartidorId").orEmpty(),
         repartidorNombre = getString("repartidorNombre").orEmpty(),
-        dia = getString("dia").orEmpty(),
-        cajaInicial = getLong("cajaInicial") ?: 0
+        fondo = getLong("fondo") ?: 0,
+        aportes = getLong("aportes") ?: 0,
+        gastos = (get("gastos") as? List<*>).orEmpty().mapNotNull { dato ->
+            val gasto = dato as? Map<*, *> ?: return@mapNotNull null
+            Gasto(
+                concepto = gasto["concepto"] as? String ?: "",
+                importe = (gasto["importe"] as? Number)?.toLong() ?: 0,
+                en = (gasto["en"] as? Number)?.toLong() ?: 0
+            )
+        },
+        abierta = getBoolean("abierta") == true,
+        abiertoEn = marca("abiertoEn"),
+        cerradoEn = marca("cerradoEn"),
+        esperado = getLong("esperado") ?: 0,
+        entregado = getLong("entregado") ?: 0,
+        observaciones = getString("observaciones").orEmpty()
+    )
+
+    private fun DocumentSnapshot.aCorte(): CorteGuardado = CorteGuardado(
+        ganancia = getLong("ganancia") ?: 0,
+        gastos = getLong("gastos") ?: 0,
+        envios = getLong("envios")?.toInt() ?: 0,
+        cobrado = getLong("cobrado") ?: 0,
+        efectivo = getLong("efectivo") ?: 0,
+        transferencia = getLong("transferencia") ?: 0,
+        cerradoEn = marca("cerradoEn")
     )
 
     private fun DocumentSnapshot.marca(campo: String): Long =

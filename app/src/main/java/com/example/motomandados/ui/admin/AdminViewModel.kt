@@ -1,5 +1,6 @@
 package com.example.motomandados.ui.admin
 
+import com.example.motomandados.data.model.FormaPago
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import android.util.Log
@@ -34,7 +35,9 @@ data class AvisoFallido(
 
 class AdminViewModel(
     private val repository: PedidoRepository,
-    private val avisos: Avisos
+    private val avisos: Avisos,
+    // Compartido con la pantalla de nuevo pedido, que puede dejar un aviso sin enviar
+    private val pendiente: MutableStateFlow<AvisoFallido?>
 ) : ViewModel() {
     val uiState = combine(repository.activos(), repository.repartidores()) { pedidos, repartidores ->
         AdminUiState(
@@ -47,20 +50,24 @@ class AdminViewModel(
         .catch { emit(AdminUiState(cargando = false, error = true)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdminUiState())
 
-    private val _avisoFallido = MutableStateFlow<AvisoFallido?>(null)
-    val avisoFallido = _avisoFallido.asStateFlow()
+    val avisoFallido = pendiente.asStateFlow()
 
     fun cerrarAviso() {
-        _avisoFallido.value = null
+        pendiente.value = null
     }
 
     // Se ignora si el pedido ya no está activo o ya lo tiene ese repartidor
     fun asignar(id: String, repartidor: Repartidor) {
         val pedido = activo(id) ?: return
-        if (pedido.repartidorId == repartidor.id) return
+        if (pedido.repartidorId == repartidor.id || pedido.compraPagada != null) return
         val aviso = fallo(pedido, repartidor.nombre, repartidor.telefono, cancelado = false)
         guardarYAvisar(id, pedido.repartidorId, aviso) { repository.asignar(id, repartidor) }
     }
+
+    fun corregirCompra(id: String, importe: Long) = repository.corregirCompra(id, importe)
+
+    fun entregar(id: String, pagado: Boolean, formaPago: FormaPago) =
+        repository.entregar(id, pagado, formaPago)
 
     fun cancelar(id: String, motivo: String) {
         val pedido = activo(id) ?: return
@@ -106,7 +113,7 @@ class AdminViewModel(
                 Log.w("Avisos", "Cambio sin aviso", e)
                 false
             }
-            if (!enviado) _avisoFallido.value = aviso
+            if (!enviado) pendiente.value = aviso
         }
     }
 }

@@ -1,5 +1,10 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.example.motomandados.data.model.Lugar
+import com.example.motomandados.ui.theme.CafeSuave
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,6 +123,7 @@ fun ClientesScreen(
                     onPedido(id)
                 },
                 onBorrar = { porBorrar = id },
+                onQuitarLugar = { lugar -> cliente?.let { viewModel.quitarLugar(it.id, lugar) } },
                 onCerrar = { abierto = null }
             )
         }
@@ -166,9 +172,6 @@ private fun FilaCliente(cliente: Cliente, modifier: Modifier, onClick: () -> Uni
                 if (cliente.telefono.isNotBlank()) {
                     Text(cliente.telefono, fontSize = 12.sp, color = suave)
                 }
-                if (cliente.direccion.isNotBlank()) {
-                    Text(cliente.direccion, fontSize = 12.sp, color = suave)
-                }
             }
             Text("›", fontSize = 20.sp, color = suave)
         }
@@ -182,6 +185,7 @@ private fun PanelCliente(
     onGuardar: (Cliente) -> Unit,
     onPedido: () -> Unit,
     onBorrar: () -> Unit,
+    onQuitarLugar: (Lugar) -> Unit,
     onCerrar: () -> Unit
 ) {
     var nombre by rememberSaveable(cliente?.id) { mutableStateOf(cliente?.nombre.orEmpty()) }
@@ -218,6 +222,33 @@ private fun PanelCliente(
             ) { telefono = it }
             CampoSuave("Dirección", direccion, teclado = frases) { direccion = it }
             CampoSuave("Referencias", referencias, teclado = frases) { referencias = it }
+            if (cliente != null && cliente.otros.isNotEmpty()) {
+                Text("Otros lugares de entrega", fontSize = 12.sp, color = Rojo)
+                cliente.otros.forEach { lugar ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFF7F5E6), RoundedCornerShape(12.dp))
+                            .padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(lugar.direccion, fontSize = 14.sp)
+                            if (lugar.referencias.isNotBlank()) {
+                                Text(lugar.referencias, fontSize = 12.sp, color = CafeSuave)
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Rojo.copy(alpha = 0.10f))
+                                .clickable { onQuitarLugar(lugar) },
+                            contentAlignment = Alignment.Center
+                        ) { Text("✕", fontSize = 13.sp, color = Rojo) }
+                    }
+                }
+            }
 
             val forma = RoundedCornerShape(10.dp)
             Button(

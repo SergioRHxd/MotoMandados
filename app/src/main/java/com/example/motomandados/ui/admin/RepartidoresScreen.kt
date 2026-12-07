@@ -1,5 +1,8 @@
 package com.example.motomandados.ui.admin
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.style.TextAlign
+import com.example.motomandados.ui.common.aCentavos
 import android.widget.Toast
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +90,10 @@ fun RepartidoresScreen(
     var abierto by rememberSaveable { mutableStateOf<String?>(null) }
     var cambiandoClave by rememberSaveable { mutableStateOf<String?>(null) }
     var cambiandoTelefono by rememberSaveable { mutableStateOf<String?>(null) }
+    var abriendo by rememberSaveable { mutableStateOf<String?>(null) }
+    var dando by rememberSaveable { mutableStateOf<String?>(null) }
+    var gastando by rememberSaveable { mutableStateOf<String?>(null) }
+    var cerrando by rememberSaveable { mutableStateOf<String?>(null) }
     val (activos, sinAcceso) = state.filas.partition { it.cuenta.activo }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -134,7 +141,7 @@ fun RepartidoresScreen(
                 items(activos, key = { it.cuenta.id }) { fila ->
                     Tarjeta(
                         fila,
-                        onCambiar = { porQuitar = fila.cuenta.id },
+                        onAbrirCaja = { abriendo = fila.cuenta.id },
                         onAbrir = { abierto = fila.cuenta.id },
                         modifier = Modifier.animateItem()
                     )
@@ -146,7 +153,7 @@ fun RepartidoresScreen(
                 items(sinAcceso, key = { it.cuenta.id }) { fila ->
                     Tarjeta(
                         fila,
-                        onCambiar = { viewModel.cambiarAcceso(fila.cuenta.id, true) },
+                        onAbrirCaja = {},
                         onAbrir = { abierto = fila.cuenta.id },
                         modifier = Modifier.animateItem()
                     )
@@ -174,19 +181,91 @@ fun RepartidoresScreen(
         PanelRepartidor(
             fila,
             onTelefono = { cambiandoTelefono = fila.cuenta.id },
+            onAcceso = {
+                if (fila.cuenta.activo) porQuitar = fila.cuenta.id
+                else viewModel.cambiarAcceso(fila.cuenta.id, true)
+            },
             onClave = {
                 viewModel.limpiarClave()
                 cambiandoClave = fila.cuenta.id
+            },
+            onAbrirCaja = { abriendo = fila.cuenta.id },
+            onDar = { dando = fila.cuenta.id },
+            onGasto = { gastando = fila.cuenta.id },
+            onCerrarCaja = {
+                abierto = null
+                cerrando = fila.cuenta.id
             },
             onCerrar = { abierto = null }
         )
     }
 
+    state.filas.firstOrNull { it.cuenta.id == abriendo && !it.caja.conCaja }?.let { fila ->
+        DialogoImporte(
+            titulo = "Abrir caja",
+            texto = "Fondo que le entregas a ${fila.cuenta.nombre}. Puede ser $0.",
+            etiqueta = "Fondo inicial",
+            confirmar = "Abrir",
+            permiteCero = true,
+            onGuardar = { importe, _ ->
+                viewModel.abrirCaja(fila.cuenta, importe)
+                abriendo = null
+            },
+            onCerrar = { abriendo = null }
+        )
+    }
+
+    state.filas.firstOrNull { it.cuenta.id == dando }?.let { fila ->
+        fila.caja.turno?.let { turno ->
+            DialogoImporte(
+                titulo = "Dar dinero",
+                texto = "Se suma a la caja de ${fila.cuenta.nombre}.",
+                etiqueta = "Importe",
+                confirmar = "Guardar",
+                onGuardar = { importe, _ ->
+                    viewModel.darDinero(turno.id, importe)
+                    dando = null
+                },
+                onCerrar = { dando = null }
+            )
+        }
+    }
+
+    state.filas.firstOrNull { it.cuenta.id == gastando }?.let { fila ->
+        fila.caja.turno?.let { turno ->
+            DialogoImporte(
+                titulo = "Registrar gasto",
+                texto = "Sale de la caja de ${fila.cuenta.nombre}.",
+                etiqueta = "Importe",
+                confirmar = "Guardar",
+                conConcepto = true,
+                onGuardar = { importe, concepto ->
+                    viewModel.registrarGasto(turno.id, concepto, importe)
+                    gastando = null
+                },
+                onCerrar = { gastando = null }
+            )
+        }
+    }
+
+    state.filas.firstOrNull { it.cuenta.id == cerrando }?.let { fila ->
+        fila.caja.turno?.let { turno ->
+            PanelCierre(
+                fila,
+                onConfirmar = { entregado, observaciones ->
+                    viewModel.cerrarCaja(turno.id, fila.caja.enMano, entregado, observaciones)
+                    cerrando = null
+                },
+                onCerrar = { cerrando = null }
+            )
+        }
+    }
+
     state.filas.firstOrNull { it.cuenta.id == cambiandoTelefono }?.let { fila ->
-        DialogoTelefono(
+        DialogoDatos(
             fila.cuenta,
-            onGuardar = {
-                viewModel.cambiarTelefono(fila.cuenta.id, it)
+            onGuardar = { nombre, telefono ->
+                viewModel.cambiarDatos(fila.cuenta.id, nombre, telefono)
                 cambiandoTelefono = null
             },
             onCerrar = { cambiandoTelefono = null }
@@ -224,11 +303,12 @@ private fun Seccion(titulo: String) {
 @Composable
 private fun Tarjeta(
     fila: FilaRepartidor,
-    onCambiar: () -> Unit,
+    onAbrirCaja: () -> Unit,
     onAbrir: () -> Unit,
     modifier: Modifier
 ) {
     val cuenta = fila.cuenta
+    val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val pedidos = if (fila.pendientes == 1) "1 pedido" else "${fila.pendientes} pedidos"
     val (texto, fondo, color) = when {
         !cuenta.activo -> Triple("Sin acceso", GrisCalido, Color(0xFF6B5A47))
@@ -261,13 +341,6 @@ private fun Tarjeta(
             }
             Column(atenuado.weight(1f).padding(start = 12.dp)) {
                 Text(cuenta.nombre, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (cuenta.usuario.isNotBlank()) {
-                    Text(
-                        "@${cuenta.usuario}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 Surface(
                     color = fondo,
                     contentColor = color,
@@ -281,26 +354,35 @@ private fun Tarjeta(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                if (cuenta.activo) {
+                if (cuenta.activo || fila.caja.conCaja) {
                     Text(
-                        "Hoy: ${fila.entregas} · ${fila.efectivo.comoPesos()} efectivo",
+                        if (fila.caja.conCaja) {
+                            "Hoy: ${fila.entregas} ${if (fila.entregas == 1) "mandado" else "mandados"}"
+                        } else "Caja cerrada",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = suave,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             }
-            Switch(
-                checked = cuenta.activo,
-                onCheckedChange = { onCambiar() },
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = Verde,
-                    checkedThumbColor = Blanco,
-                    uncheckedTrackColor = GrisCalido,
-                    uncheckedThumbColor = Blanco,
-                    uncheckedBorderColor = Color.Transparent
-                )
-            )
+            if (fila.caja.conCaja) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("En mano", fontSize = 11.sp, color = suave)
+                    Text(
+                        fila.caja.enMano.comoPesos(),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            } else if (cuenta.activo) {
+                Button(
+                    onClick = onAbrirCaja,
+                    colors = ButtonDefaults.buttonColors(containerColor = Verde, contentColor = Cafe),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(34.dp)
+                ) { Text("Abrir caja", fontSize = 13.sp) }
+            }
         }
     }
 }
@@ -432,7 +514,12 @@ private fun DialogoQuitar(fila: FilaRepartidor, onConfirmar: () -> Unit, onCerra
 private fun PanelRepartidor(
     fila: FilaRepartidor,
     onTelefono: () -> Unit,
+    onAcceso: () -> Unit,
     onClave: () -> Unit,
+    onAbrirCaja: () -> Unit,
+    onDar: () -> Unit,
+    onGasto: () -> Unit,
+    onCerrarCaja: () -> Unit,
     onCerrar: () -> Unit
 ) {
     val cuenta = fila.cuenta
@@ -463,7 +550,18 @@ private fun PanelRepartidor(
                     Text("@${cuenta.usuario}", fontSize = 12.sp, color = suave)
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val tercio = Modifier.weight(1f)
+                Cifra("Efectivo", fila.efectivo.comoPesos(), Amarillo, Cafe, tercio)
+                Cifra("Entregas", "${fila.entregas}", Verde, Cafe, tercio)
+                Cifra("Falta pago", fila.faltaPago.comoPesos(), Rojo, Blanco, tercio)
+            }
+            Spacer(Modifier.height(8.dp))
+            TarjetaCajaAdmin(fila, onAbrirCaja, onDar, onGasto, onCerrarCaja)
+            Spacer(Modifier.height(8.dp))
             Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp),
@@ -479,41 +577,310 @@ private fun PanelRepartidor(
                     }
                 }
             }
+            val forma = RoundedCornerShape(10.dp)
             Row(
                 Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val tercio = Modifier.weight(1f)
-                Cifra("Efectivo", fila.efectivo.comoPesos(), Amarillo, Cafe, tercio)
-                Cifra("Entregas", "${fila.entregas}", Verde, Cafe, tercio)
-                Cifra("Falta pago", fila.faltaPago.comoPesos(), Rojo, Blanco, tercio)
+                Button(
+                    onClick = onTelefono,
+                    shape = forma,
+                    colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Editar datos", fontSize = 13.sp) }
+                OutlinedButton(
+                    onClick = onClave,
+                    shape = forma,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cafe),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Cambiar contraseña", fontSize = 13.sp) }
             }
-            val forma = RoundedCornerShape(10.dp)
-            Button(
-                onClick = onTelefono,
-                shape = forma,
-                colors = ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-            ) { Text("Editar teléfono") }
-            Button(onClick = onClave, shape = forma, modifier = Modifier.fillMaxWidth()) {
-                Text("Cambiar contraseña")
+            TextButton(
+                onClick = onAcceso,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (cuenta.activo) Rojo else Cafe
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (cuenta.activo) "Quitar acceso" else "Reactivar acceso") }
+        }
+    }
+}
+
+// Estado de la caja y sus movimientos
+@Composable
+private fun TarjetaCajaAdmin(
+    fila: FilaRepartidor,
+    onAbrir: () -> Unit,
+    onDar: () -> Unit,
+    onGasto: () -> Unit,
+    onCerrarCaja: () -> Unit
+) {
+    val caja = fila.caja
+    val turno = caja.turno
+    val forma = RoundedCornerShape(10.dp)
+    Surface(
+        color = Blanco,
+        shape = RoundedCornerShape(14.dp),
+        shadowElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            if (turno == null) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Caja cerrada", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "No puede salir en camino hasta abrirla.",
+                        fontSize = 12.sp,
+                        color = CafeSuave
+                    )
+                }
+                if (fila.cuenta.activo) {
+                    Button(
+                        onClick = onAbrir,
+                        shape = forma,
+                        colors = ButtonDefaults.buttonColors(containerColor = Verde, contentColor = Cafe),
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                    ) { Text("Abrir caja") }
+                }
+            } else {
+                Text(
+                    "Dinero en mano · desde ${turno.abiertoEn.desde()}",
+                    fontSize = 12.sp,
+                    color = CafeSuave
+                )
+                Text(caja.enMano.comoPesos(), fontSize = 36.sp, fontWeight = FontWeight.Light)
+                Linea("Fondo", caja.fondo.comoPesos())
+                Linea("Compras", "− ${caja.compras.comoPesos()}")
+                Linea("Cobrado en efectivo", "+ ${caja.cobrado.comoPesos()}")
+                Linea("Gastos", "− ${caja.gastos.comoPesos()}")
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val amarillo =
+                        ButtonDefaults.buttonColors(containerColor = Amarillo, contentColor = Cafe)
+                    Button(
+                        onClick = onDar,
+                        shape = forma,
+                        colors = amarillo,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Dar dinero", fontSize = 13.sp) }
+                    Button(
+                        onClick = onGasto,
+                        shape = forma,
+                        colors = amarillo,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Registrar gasto", fontSize = 13.sp) }
+                }
+                Button(
+                    onClick = onCerrarCaja,
+                    enabled = !fila.enCamino,
+                    shape = forma,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Cerrar caja") }
+                if (fila.enCamino) {
+                    Text(
+                        "Tiene pedidos en camino: no se puede cerrar.",
+                        fontSize = 11.sp,
+                        color = CafeSuave,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
 }
 
+// Si la caja se abrió otro día, muestra también la fecha
+private fun Long.desde(): String =
+    if (inicioDelDia(this) == inicioDelDia(System.currentTimeMillis())) hora()
+    else "${fechaCorta()} ${hora()}"
+
 @Composable
-private fun DialogoTelefono(cuenta: Cuenta, onGuardar: (String) -> Unit, onCerrar: () -> Unit) {
+private fun Linea(nombre: String, valor: String) {
+    Row(Modifier.padding(vertical = 2.dp)) {
+        Text(nombre, fontSize = 13.sp, color = CafeSuave, modifier = Modifier.weight(1f))
+        Text(valor, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+// Pide un importe y, para los gastos, su concepto
+@Composable
+private fun DialogoImporte(
+    titulo: String,
+    texto: String,
+    etiqueta: String,
+    confirmar: String,
+    onGuardar: (Long, String) -> Unit,
+    onCerrar: () -> Unit,
+    permiteCero: Boolean = false,
+    conConcepto: Boolean = false
+) {
+    var monto by rememberSaveable { mutableStateOf("") }
+    var concepto by rememberSaveable { mutableStateOf("") }
+    val centavos = monto.aCentavos()
+    val valido = centavos != null && (permiteCero || centavos > 0) &&
+        (!conConcepto || concepto.isNotBlank())
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text(titulo) },
+        text = {
+            Column {
+                Text(texto)
+                Spacer(Modifier.height(10.dp))
+                Campo(etiqueta, monto, KeyboardOptions(keyboardType = KeyboardType.Decimal)) {
+                    monto = it
+                }
+                if (conConcepto) {
+                    Spacer(Modifier.height(8.dp))
+                    Campo(
+                        "Concepto",
+                        concepto,
+                        KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    ) { concepto = it }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (centavos != null) onGuardar(centavos, concepto.trim()) },
+                enabled = valido
+            ) { Text(confirmar) }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar", color = CafeSuave) }
+        }
+    )
+}
+
+// Liquidación: lo que debe entregar contra lo que entrega
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PanelCierre(
+    fila: FilaRepartidor,
+    onConfirmar: (Long, String) -> Unit,
+    onCerrar: () -> Unit
+) {
+    val caja = fila.caja
+    val turno = caja.turno ?: return
+    var monto by rememberSaveable { mutableStateOf("") }
+    var observaciones by rememberSaveable { mutableStateOf("") }
+    val entregado = if (monto.isBlank()) null else monto.aCentavos()
+    val conceptos = turno.gastos.map { it.concepto }.distinct().joinToString(", ")
+    ModalBottomSheet(
+        onDismissRequest = onCerrar,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Crema
+    ) {
+        Column(
+            Modifier
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+        ) {
+            Text("Cerrar caja", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "${fila.cuenta.nombre} · desde ${turno.abiertoEn.desde()} · " +
+                    "${caja.entregas} ${if (caja.entregas == 1) "mandado" else "mandados"}",
+                fontSize = 12.sp,
+                color = CafeSuave,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            Surface(color = Blanco, shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Linea("Fondo inicial + extra", caja.fondo.comoPesos())
+                    Linea("Compras", "− ${caja.compras.comoPesos()}")
+                    Linea("Cobrado productos (efectivo)", "+ ${caja.cobradoProductos.comoPesos()}")
+                    Linea("Cobrado envíos (efectivo)", "+ ${caja.cobradoEnvios.comoPesos()}")
+                    Linea(
+                        if (conceptos.isEmpty()) "Gastos" else "Gastos ($conceptos)",
+                        "− ${caja.gastos.comoPesos()}"
+                    )
+                }
+            }
+            Surface(
+                color = Amarillo.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Total a entregar", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(caja.enMano.comoPesos(), fontSize = 26.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Text(
+                "Por transferencia: ${caja.transferencia.comoPesos()} · " +
+                    "Falta pago: ${caja.faltaPago.comoPesos()}",
+                fontSize = 12.sp,
+                color = CafeSuave,
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
+            )
+            Campo("Efectivo que entregó", monto, KeyboardOptions(keyboardType = KeyboardType.Decimal)) {
+                monto = it
+            }
+            if (entregado != null) {
+                val diferencia = entregado - caja.enMano
+                Text(
+                    when {
+                        diferencia < 0 -> "Faltan ${(-diferencia).comoPesos()}"
+                        diferencia > 0 -> "Sobran ${diferencia.comoPesos()}"
+                        else -> "Completo"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (diferencia < 0) Rojo else Cafe,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Campo(
+                "Observaciones (opcional)",
+                observaciones,
+                KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            ) { observaciones = it }
+            Button(
+                onClick = { entregado?.let { onConfirmar(it, observaciones.trim()) } },
+                // Un pedido que sale mientras tanto bloquea el cierre
+                enabled = entregado != null && !fila.enCamino,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp)
+            ) { Text("Cerrar caja") }
+        }
+    }
+}
+
+@Composable
+private fun DialogoDatos(cuenta: Cuenta, onGuardar: (String, String) -> Unit, onCerrar: () -> Unit) {
+    var nombre by rememberSaveable { mutableStateOf(cuenta.nombre) }
     var telefono by rememberSaveable { mutableStateOf(cuenta.telefono) }
     AlertDialog(
         onDismissRequest = onCerrar,
-        title = { Text("Teléfono de ${cuenta.nombre}") },
+        title = { Text("Datos de ${cuenta.nombre}") },
         text = {
-            Campo("Teléfono", telefono, KeyboardOptions(keyboardType = KeyboardType.Phone)) {
-                telefono = it
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Campo(
+                    "Nombre",
+                    nombre,
+                    KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+                ) { nombre = it }
+                Campo("Teléfono", telefono, KeyboardOptions(keyboardType = KeyboardType.Phone)) {
+                    telefono = it
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onGuardar(telefono) }) { Text("Guardar") } },
+        confirmButton = {
+            TextButton(
+                onClick = { onGuardar(nombre, telefono) },
+                enabled = nombre.isNotBlank()
+            ) { Text("Guardar") }
+        },
         dismissButton = {
             TextButton(onClick = onCerrar) { Text("Cancelar", color = CafeSuave) }
         }
