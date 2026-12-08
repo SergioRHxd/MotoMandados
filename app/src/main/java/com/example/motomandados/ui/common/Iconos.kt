@@ -58,6 +58,10 @@ val IconoAdelante by lazy { trazo("adelante", "M9 6l6 6-6 6") }
 
 val IconoAbajo by lazy { trazo("abajo", "M6 9l6 6 6-6") }
 
+val IconoPdf by lazy {
+    trazo("pdf", "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4")
+}
+
 val IconoEstadisticas by lazy { trazo("estadisticas", "M5 20V10M12 20V4M19 20v-7") }
 
 val IconoMoto by lazy {

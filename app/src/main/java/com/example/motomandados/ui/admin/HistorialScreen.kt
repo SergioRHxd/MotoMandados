@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import com.example.motomandados.ui.common.compartirTexto
 import androidx.compose.foundation.layout.ColumnScope
 import com.example.motomandados.data.model.Turno
+import com.example.motomandados.ui.common.IconoChat
+import com.example.motomandados.ui.common.IconoPdf
 import com.example.motomandados.ui.common.Insignia
 import android.app.DatePickerDialog
 import androidx.compose.animation.animateColorAsState
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -753,7 +756,7 @@ private fun PieCorte(corte: CorteUi, cierre: CierreUi, onCerrar: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        "Corte cerrado · $cuando",
+                        "✓ Corte cerrado · $cuando",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
@@ -773,7 +776,11 @@ private fun PieCorte(corte: CorteUi, cierre: CierreUi, onCerrar: () -> Unit) {
                             contentColor = Cafe
                         ),
                         modifier = Modifier.weight(1f)
-                    ) { Text("WhatsApp") }
+                    ) {
+                        Icon(IconoChat, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("WhatsApp")
+                    }
                     OutlinedButton(
                         onClick = {
                             if (!generando) {
@@ -809,7 +816,11 @@ private fun PieCorte(corte: CorteUi, cierre: CierreUi, onCerrar: () -> Unit) {
                             contentColor = Cafe
                         ),
                         modifier = Modifier.weight(1f)
-                    ) { Text(if (generando) "Generando…" else "PDF") }
+                    ) {
+                        Icon(IconoPdf, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (generando) "Generando…" else "PDF")
+                    }
                 }
             }
         }

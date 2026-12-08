@@ -28,12 +28,12 @@ val AppViewModelFactory = viewModelFactory {
             app().repository, app().clientes, app().avisos, app().alcance, app().avisoFallido
         )
     }
-    initializer { RepartidoresViewModel(
-            app().usuarios,
-            app().repository,
-            app().avisos,
-            app().sesiones.uid.orEmpty()
-        ) }
+    initializer {
+        RepartidoresViewModel(
+            app().usuarios, app().repository, app().avisos, app().sesiones.uid.orEmpty()
+        )
+    }
     initializer { CuentaViewModel(app().usuarios, app().sesiones) }
+    initializer { EstadisticasViewModel(app().repository) }
     initializer { RepartidorViewModel(app().repository, app().sesiones.uid.orEmpty()) }
 }

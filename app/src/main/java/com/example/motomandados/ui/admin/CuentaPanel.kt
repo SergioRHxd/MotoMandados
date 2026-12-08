@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.motomandados.data.model.Cuenta
 import com.example.motomandados.ui.common.CampoSuave
-import com.example.motomandados.ui.common.IconoMoto
 import com.example.motomandados.ui.common.PildoraModo
 import com.example.motomandados.ui.theme.Amarillo
 import com.example.motomandados.ui.theme.Blanco
@@ -105,7 +104,7 @@ fun PanelCuenta(
                         color = suave
                     )
                 }
-                PildoraModo("Modo repartidor", IconoMoto) {
+                PildoraModo("Modo repartidor") {
                     viewModel.activarRuta()
                     onModoRepartidor()
                 }

@@ -12,7 +12,6 @@ import androidx.lifecycle.lifecycleScope
 import com.example.motomandados.MotoMandadosApp
 import com.example.motomandados.data.push.Notificaciones
 import com.example.motomandados.ui.common.ConCerrarSesion
-import com.example.motomandados.ui.common.IconoPanel
 import com.example.motomandados.ui.common.PildoraModo
 import com.example.motomandados.ui.common.cerrarSesion
 import com.example.motomandados.ui.common.setPantalla
@@ -32,7 +31,7 @@ class RepartidorActivity : ComponentActivity() {
                 "Tus pedidos",
                 onSalir = { cerrarSesion() },
                 modo = if (modoAdmin) {
-                    { PildoraModo("Modo admin", IconoPanel) { finish() } }
+                    { PildoraModo("Modo admin") { finish() } }
                 } else null
             ) { RepartidorScreen() }
         }

@@ -4,12 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.motomandados.ui.theme.Borde
 import com.example.motomandados.ui.theme.Cafe
-import com.example.motomandados.ui.theme.Rojo
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -85,12 +82,12 @@ fun ConCerrarSesion(
                 Box(
                     Modifier
                         .padding(end = 12.dp)
-                        .size(36.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(Amarillo)
                         .clickable(onClick = onCuenta),
                     contentAlignment = Alignment.Center
-                ) { Text(inicial, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(inicial, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             } else {
                 TextButton(
                     onClick = onSalir,
@@ -106,7 +103,7 @@ fun ConCerrarSesion(
 
 // Botón en forma de píldora para cambiar de modo
 @Composable
-fun PildoraModo(texto: String, icono: ImageVector, onClick: () -> Unit) {
+fun PildoraModo(texto: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -118,14 +115,7 @@ fun PildoraModo(texto: String, icono: ImageVector, onClick: () -> Unit) {
             Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icono, null, tint = Rojo, modifier = Modifier.size(18.dp))
-            Text(
-                texto,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Cafe,
-                modifier = Modifier.padding(start = 6.dp)
-            )
+            Text(texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Cafe)
         }
     }
 }

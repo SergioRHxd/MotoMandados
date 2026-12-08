@@ -592,6 +592,9 @@ private fun PanelCobro(
 @Composable
 private fun MiDia(estado: MiDiaUi, modifier: Modifier) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    // Entregas agrupadas por caja, de la más antigua a la más reciente
+    val cajas = estado.entregas.groupBy { it.turnoId }.values
+        .sortedBy { grupo -> grupo.minOf { it.entregadoEn } }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(vertical = 10.dp),
@@ -633,7 +636,18 @@ private fun MiDia(estado: MiDiaUi, modifier: Modifier) {
                 )
             }
         }
-        items(estado.entregas, key = { it.id }) { pedido ->
+        cajas.forEachIndexed { n, lista ->
+        // Con más de una caja en el día, cada grupo lleva su encabezado
+        if (cajas.size > 1) item(key = "caja$n") {
+            Text(
+                "Caja ${n + 1} · ${lista.size} ${if (lista.size == 1) "entrega" else "entregas"}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = Rojo,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
+        }
+        items(lista, key = { it.id }) { pedido ->
             val (etiqueta, fondo, color) = when {
                 !pedido.pagado -> Triple("Falta pago", Rojo.copy(alpha = 0.10f), Rojo)
                 !pedido.cobradoAlEntregar -> Triple("Pagado después", GrisCalido, CafeSuave)
@@ -673,10 +687,12 @@ private fun MiDia(estado: MiDiaUi, modifier: Modifier) {
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Medium
                         )
+                        Text("Compra ${pedido.compra.comoPesos()}", fontSize = 12.sp, color = suave)
                         Text("Total ${pedido.total.comoPesos()}", fontSize = 12.sp, color = suave)
                     }
                 }
             }
+        }
         }
     }
 }

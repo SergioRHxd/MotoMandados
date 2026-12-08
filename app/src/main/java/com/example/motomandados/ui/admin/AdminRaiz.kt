@@ -10,9 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,8 +25,26 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.motomandados.ui.common.AppViewModelFactory
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import com.example.motomandados.ui.common.ConCerrarSesion
 import com.example.motomandados.ui.common.IconoEstadisticas
 import com.example.motomandados.ui.common.IconoLista
@@ -62,14 +79,6 @@ fun AdminRaiz(
         Destino("Clientes", IconoDirectorio),
         Destino("Estadísticas", IconoEstadisticas)
     )
-
-    // Con cinco pestañas, el texto se ajusta al ancho de la pantalla
-    val ancho = LocalConfiguration.current.screenWidthDp
-    val tamanoEtiqueta = when {
-        ancho < 340 -> 9.sp
-        ancho < 400 -> 10.sp
-        else -> 11.sp
-    }
 
     // Atrás regresa a Pedidos antes de salir
     BackHandler(enabled = pestana != 0) { pestana = 0 }
@@ -106,38 +115,80 @@ fun AdminRaiz(
                 onCerrar = { verCuenta = false }
             )
         }
-        NavigationBar(containerColor = Blanco, tonalElevation = 0.dp) {
+        BarraInferior(
+            destinos = destinos,
+            actual = pestana,
+            porCobrar = porCobrar.pedidos.size,
+            onElegir = { pestana = it }
+        )
+    }
+}
+
+// Barra inferior propia: cada pestaña usa un quinto del ancho y el texto se reduce hasta caber
+@Composable
+private fun BarraInferior(
+    destinos: List<Destino>,
+    actual: Int,
+    porCobrar: Int,
+    onElegir: (Int) -> Unit
+) {
+    Surface(color = Blanco) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                .height(68.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             destinos.forEachIndexed { i, destino ->
-                NavigationBarItem(
-                    selected = pestana == i,
-                    onClick = { pestana = i },
-                    icon = {
+                val activo = i == actual
+                val color = if (activo) Cafe else CafeSuave
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Tab
+                        ) { onElegir(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        Modifier
+                            .width(56.dp)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (activo) Amarillo else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
                         BadgedBox(
-                            badge = {
-                                if (i == 1 && porCobrar.pedidos.isNotEmpty()) {
-                                    Insignia(porCobrar.pedidos.size)
-                                }
-                            }
-                        ) { Icon(destino.icono, destino.titulo) }
-                    },
-                    label = {
-                        Text(
-                            destino.titulo,
-                            fontSize = tamanoEtiqueta,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = Amarillo,
-                        selectedIconColor = Cafe,
-                        selectedTextColor = Cafe,
-                        unselectedIconColor = CafeSuave,
-                        unselectedTextColor = CafeSuave
-                    )
-                )
+                            badge = { if (i == 1 && porCobrar > 0) Insignia(porCobrar) }
+                        ) { Icon(destino.icono, destino.titulo, tint = color) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    TextoAjustado(destino.titulo, 11.sp, color, activo)
+                }
             }
         }
     }
+}
+
+// Texto de una línea que reduce su tamaño hasta caber en el ancho disponible
+@Composable
+private fun TextoAjustado(texto: String, maximo: TextUnit, color: Color, negrita: Boolean) {
+    var tamano by remember(texto, maximo) { mutableStateOf(maximo) }
+    Text(
+        texto,
+        color = color,
+        fontSize = tamano,
+        fontWeight = if (negrita) FontWeight.Medium else FontWeight.Normal,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.padding(horizontal = 2.dp),
+        onTextLayout = {
+            if (it.didOverflowWidth && tamano.value > 7f) tamano = (tamano.value - 0.5f).sp
+        }
+    )
 }
