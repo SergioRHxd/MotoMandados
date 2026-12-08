@@ -33,6 +33,11 @@ class CuentaViewModel(
     fun guardar(nombre: String, telefono: String) =
         usuarios.cambiarDatos(uid, nombre.trim(), telefono.trim())
 
+    // Activa el modo repartidor (el admin aparece como repartidor asignable)
+    fun activarRuta() {
+        if (cuenta.value?.conRuta != true) usuarios.activarRuta(uid)
+    }
+
     fun cambiarClave(actual: String, nueva: String, repetida: String) {
         if (_clave.value.guardando) return
         val invalido = when {

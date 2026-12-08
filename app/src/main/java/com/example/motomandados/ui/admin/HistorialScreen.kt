@@ -38,6 +38,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -451,7 +458,7 @@ private fun ResumenSemana(pedidos: List<Pedido>) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Envíos de la semana", fontSize = 13.sp)
+                Text("Envíos de los últimos 7 días", fontSize = 13.sp)
                 Text(cuantosPedidos(pedidos.size), fontSize = 12.sp, color = CafeSuave)
             }
             Text(enviosEntregados(pedidos).comoPesos(), fontSize = 22.sp)
@@ -736,6 +743,8 @@ private fun PieCorte(corte: CorteUi, cierre: CierreUi, onCerrar: () -> Unit) {
             val cuando = if (inicioDelDia(guardado.cerradoEn) == corte.dia) guardado.cerradoEn.hora()
             else "${guardado.cerradoEn.fechaCorta()} ${guardado.cerradoEn.hora()}"
             val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var generando by remember { mutableStateOf(false) }
             Column(modificador) {
                 Surface(
                     color = GrisCalido,
@@ -744,23 +753,64 @@ private fun PieCorte(corte: CorteUi, cierre: CierreUi, onCerrar: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        "✓ Corte cerrado · $cuando",
+                        "Corte cerrado · $cuando",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(12.dp)
                     )
                 }
-                OutlinedButton(
-                    onClick = { context.compartirTexto(resumenCorte(corte)) },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Verde),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Verde.copy(alpha = 0.12f),
-                        contentColor = Cafe
-                    ),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                ) { Text("Compartir por WhatsApp") }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { context.compartirTexto(resumenCorte(corte)) },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Verde),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Verde.copy(alpha = 0.12f),
+                            contentColor = Cafe
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("WhatsApp") }
+                    OutlinedButton(
+                        onClick = {
+                            if (!generando) {
+                                generando = true
+                                scope.launch {
+                                    try {
+                                        val archivo = withContext(Dispatchers.IO) {
+                                            generarCortePdf(context, corte, guardado.cerradoEn)
+                                        }
+                                        context.compartirPdf(
+                                            archivo,
+                                            "Corte · ${corte.dia.diaLargo()}"
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Toast.makeText(
+                                            context,
+                                            "No se pudo generar el PDF",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } finally {
+                                        generando = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !generando,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Borde),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Amarillo.copy(alpha = 0.35f),
+                            contentColor = Cafe
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (generando) "Generando…" else "PDF") }
+                }
             }
         }
         guardado == null && corte.vacio -> Unit

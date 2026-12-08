@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.motomandados.ui.theme.MotoMandadosTheme
@@ -26,10 +29,16 @@ fun ComponentActivity.setPantalla(
         navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.DKGRAY)
     )
     setContent {
-        MotoMandadosTheme {
-            Scaffold { padding ->
-                val margen = if (bordeABorde) PaddingValues(0.dp) else padding
-                Box(Modifier.fillMaxSize().padding(margen)) { content() }
+        // La fuente del sistema se limita para que nada se desborde en pantallas chicas
+        val densidad = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(densidad.density, densidad.fontScale.coerceAtMost(1.15f))
+        ) {
+            MotoMandadosTheme {
+                Scaffold { padding ->
+                    val margen = if (bordeABorde) PaddingValues(0.dp) else padding
+                    Box(Modifier.fillMaxSize().padding(margen)) { content() }
+                }
             }
         }
     }

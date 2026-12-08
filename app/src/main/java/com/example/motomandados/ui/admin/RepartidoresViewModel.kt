@@ -57,7 +57,9 @@ data class AltaUiState(
 class RepartidoresViewModel(
     private val usuarios: UsuarioRepository,
     private val pedidos: PedidoRepository,
-    private val avisos: Avisos
+    private val avisos: Avisos,
+    // Uid del admin en sesión, para marcarlo como "tú" en la lista
+    val miUid: String = ""
 ) : ViewModel() {
     private val entregadosHoy = diaActual()
         .flatMapLatest { hoy -> pedidos.entregadosEntre(hoy, sumarDias(hoy, 1)) }

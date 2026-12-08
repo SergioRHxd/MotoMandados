@@ -1,9 +1,11 @@
-// Worker de Cloudflare: avisa al repartidor cuando se le asigna, quita o cancela un pedido.
+// Worker de Cloudflare: avisa al repartidor de cambios en sus pedidos
+// y permite al admin cambiarle la contraseña.
 // Secreto requerido: SERVICE_ACCOUNT (JSON de la cuenta de servicio de Firebase).
 
 const JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ALCANCES =
-  "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging";
+  "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging " +
+  "https://www.googleapis.com/auth/identitytoolkit";
 
 let jwks = null;
 let acceso = null;
@@ -123,9 +125,8 @@ export default {
         return json({ error: "sesión inválida" }, 401);
       }
 
-      const { pedidoId, anteriorId } = await request.json();
+      const { accion, pedidoId, anteriorId, uid: destinoUid, clave } = await request.json();
       const esId = (v) => /^[A-Za-z0-9]{1,128}$/.test(v || "");
-      if (!esId(pedidoId)) return json({ error: "pedido" }, 400);
 
       const token = await tokenDeServicio(cuenta);
 
@@ -135,7 +136,26 @@ export default {
         return json({ error: "sin permiso" }, 403);
       }
 
+      // Cambio de contraseña, solo para cuentas de repartidor
+      if (accion === "clave") {
+        if (!esId(destinoUid) || typeof clave !== "string" || clave.length < 6) {
+          return json({ error: "datos" }, 400);
+        }
+        const cuentaDestino = await leerDoc(proyecto, token, `usuarios/${destinoUid}`);
+        if (campo(cuentaDestino, "rol") !== "REPARTIDOR") return json({ error: "sin permiso" }, 403);
+        const r = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/projects/${proyecto}/accounts:update`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ localId: destinoUid, password: clave }),
+          }
+        );
+        return json({ cambiada: r.ok }, r.ok ? 200 : 502);
+      }
+
       // El destinatario actual y el estado salen del pedido guardado
+      if (!esId(pedidoId)) return json({ error: "pedido" }, 400);
       const pedido = await leerDoc(proyecto, token, `pedidos/${pedidoId}`);
       const estado = campo(pedido, "estado");
       const repartidorId = campo(pedido, "repartidorId");

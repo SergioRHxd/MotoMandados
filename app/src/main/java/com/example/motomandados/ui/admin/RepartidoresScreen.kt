@@ -143,6 +143,7 @@ fun RepartidoresScreen(
                         fila,
                         onAbrirCaja = { abriendo = fila.cuenta.id },
                         onAbrir = { abierto = fila.cuenta.id },
+                        miUid = viewModel.miUid,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -155,6 +156,7 @@ fun RepartidoresScreen(
                         fila,
                         onAbrirCaja = {},
                         onAbrir = { abierto = fila.cuenta.id },
+                        miUid = viewModel.miUid,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -305,9 +307,15 @@ private fun Tarjeta(
     fila: FilaRepartidor,
     onAbrirCaja: () -> Unit,
     onAbrir: () -> Unit,
+    miUid: String,
     modifier: Modifier
 ) {
     val cuenta = fila.cuenta
+    val nombreFila = when {
+        cuenta.id == miUid -> "${cuenta.nombre} · tú"
+        cuenta.admin -> "${cuenta.nombre} · admin"
+        else -> cuenta.nombre
+    }
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
     val pedidos = if (fila.pendientes == 1) "1 pedido" else "${fila.pendientes} pedidos"
     val (texto, fondo, color) = when {
@@ -340,7 +348,7 @@ private fun Tarjeta(
                 }
             }
             Column(atenuado.weight(1f).padding(start = 12.dp)) {
-                Text(cuenta.nombre, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(nombreFila, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Surface(
                     color = fondo,
                     contentColor = color,
@@ -578,7 +586,8 @@ private fun PanelRepartidor(
                 }
             }
             val forma = RoundedCornerShape(10.dp)
-            Row(
+            // El admin edita sus datos y contraseña en Mi cuenta
+            if (!cuenta.admin) Row(
                 Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -597,7 +606,7 @@ private fun PanelRepartidor(
                     modifier = Modifier.weight(1f)
                 ) { Text("Cambiar contraseña", fontSize = 13.sp) }
             }
-            TextButton(
+            if (!cuenta.admin) TextButton(
                 onClick = onAcceso,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = if (cuenta.activo) Rojo else Cafe

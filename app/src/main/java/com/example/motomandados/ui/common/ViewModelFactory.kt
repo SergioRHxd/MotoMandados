@@ -10,6 +10,7 @@ import com.example.motomandados.ui.admin.AdminViewModel
 import com.example.motomandados.ui.admin.ClientesViewModel
 import com.example.motomandados.ui.admin.HistorialViewModel
 import com.example.motomandados.ui.admin.NuevoPedidoViewModel
+import com.example.motomandados.ui.admin.EstadisticasViewModel
 import com.example.motomandados.ui.admin.RepartidoresViewModel
 import com.example.motomandados.ui.auth.LoginViewModel
 import com.example.motomandados.ui.repartidor.RepartidorViewModel
@@ -27,7 +28,12 @@ val AppViewModelFactory = viewModelFactory {
             app().repository, app().clientes, app().avisos, app().alcance, app().avisoFallido
         )
     }
-    initializer { RepartidoresViewModel(app().usuarios, app().repository, app().avisos) }
+    initializer { RepartidoresViewModel(
+            app().usuarios,
+            app().repository,
+            app().avisos,
+            app().sesiones.uid.orEmpty()
+        ) }
     initializer { CuentaViewModel(app().usuarios, app().sesiones) }
     initializer { RepartidorViewModel(app().repository, app().sesiones.uid.orEmpty()) }
 }

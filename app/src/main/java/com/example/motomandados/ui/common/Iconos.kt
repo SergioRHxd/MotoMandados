@@ -48,4 +48,28 @@ val IconoDirectorio by lazy {
     )
 }
 
+val IconoFlechaArriba by lazy { trazo("arriba", "M12 19V5M6 11l6-6 6 6") }
+
+val IconoFlechaAbajo by lazy { trazo("abajo2", "M12 5v14M6 13l6 6 6-6") }
+
+val IconoAtras by lazy { trazo("atras", "M15 6l-6 6 6 6") }
+
+val IconoAdelante by lazy { trazo("adelante", "M9 6l6 6-6 6") }
+
+val IconoAbajo by lazy { trazo("abajo", "M6 9l6 6 6-6") }
+
+val IconoEstadisticas by lazy { trazo("estadisticas", "M5 20V10M12 20V4M19 20v-7") }
+
+val IconoMoto by lazy {
+    trazo(
+        "moto",
+        "M2.5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0M15.5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0" +
+            "M5.5 17L9 11h5l4.5 6M9 11H6M14 11l2-5h3M9 17h5"
+    )
+}
+
+val IconoPanel by lazy {
+    trazo("panel", "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8 9h8M8 13h8M8 17h5")
+}
+
 val IconoBandera by lazy { trazo("bandera", "M5 21V4h11l-2 4 2 4H5") }

@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 enum class Periodo(val etiqueta: String) {
     HOY("Hoy"),
     AYER("Ayer"),
-    SEMANA("Esta semana"),
+    SEMANA("Últimos 7 días"),
     DIA("Elegir día")
 }
 
@@ -238,7 +238,7 @@ class HistorialViewModel(private val repository: PedidoRepository) : ViewModel()
         return when (f.periodo) {
             Periodo.HOY -> hoy to sumarDias(hoy, 1)
             Periodo.AYER -> sumarDias(hoy, -1) to hoy
-            Periodo.SEMANA -> inicioDeSemana(hoy) to sumarDias(hoy, 1)
+            Periodo.SEMANA -> sumarDias(hoy, -6) to sumarDias(hoy, 1)
             Periodo.DIA -> f.dia to sumarDias(f.dia, 1)
         }
     }

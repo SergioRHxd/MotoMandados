@@ -12,6 +12,8 @@ import androidx.lifecycle.lifecycleScope
 import com.example.motomandados.MotoMandadosApp
 import com.example.motomandados.data.push.Notificaciones
 import com.example.motomandados.ui.common.ConCerrarSesion
+import com.example.motomandados.ui.common.IconoPanel
+import com.example.motomandados.ui.common.PildoraModo
 import com.example.motomandados.ui.common.cerrarSesion
 import com.example.motomandados.ui.common.setPantalla
 import com.example.motomandados.ui.repartidor.RepartidorScreen
@@ -24,9 +26,21 @@ class RepartidorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prepararAvisos()
+        val modoAdmin = intent.getBooleanExtra(MODO_ADMIN, false)
         setPantalla {
-            ConCerrarSesion("Tus pedidos", onSalir = { cerrarSesion() }) { RepartidorScreen() }
+            ConCerrarSesion(
+                "Tus pedidos",
+                onSalir = { cerrarSesion() },
+                modo = if (modoAdmin) {
+                    { PildoraModo("Modo admin", IconoPanel) { finish() } }
+                } else null
+            ) { RepartidorScreen() }
         }
+    }
+
+    companion object {
+        // El admin entra aquí desde su cuenta y vuelve con "Modo admin"
+        const val MODO_ADMIN = "modo_admin"
     }
 
     // Permiso de notificaciones (Android 13+) y token de este teléfono

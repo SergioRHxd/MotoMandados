@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +27,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -37,6 +44,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,12 +58,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.motomandados.data.model.Cliente
 import com.example.motomandados.data.model.buscar
+import com.example.motomandados.data.model.normalizado
 import com.example.motomandados.ui.common.AppViewModelFactory
 import com.example.motomandados.ui.common.CampoSuave
 import com.example.motomandados.ui.common.EstadoVacio
 import com.example.motomandados.ui.theme.Amarillo
 import com.example.motomandados.ui.theme.Blanco
 import com.example.motomandados.ui.theme.Cafe
+import com.example.motomandados.ui.theme.GrisCalido
 import com.example.motomandados.ui.theme.Rojo
 
 private const val NUEVO = ""
@@ -71,14 +81,31 @@ fun ClientesScreen(
     var abierto by rememberSaveable { mutableStateOf<String?>(null) }
     var porBorrar by rememberSaveable { mutableStateOf<String?>(null) }
     val visibles = state.clientes.buscar(busqueda)
+    // Agenda: orden alfabético agrupado por inicial
+    val grupos = remember(visibles) {
+        visibles.sortedBy { it.nombre.normalizado() }.groupBy { c ->
+            c.nombre.trim().firstOrNull()?.let { ch ->
+                ch.uppercaseChar().takeIf { it.isLetter() }
+            }?.toString()?.normalizado()?.uppercase() ?: "#"
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        CampoSuave(
-            "Buscar por nombre o teléfono",
-            busqueda,
-            fondo = Blanco,
+        TextField(
+            value = busqueda,
+            onValueChange = { busqueda = it },
+            singleLine = true,
+            placeholder = { Text("Buscar por nombre o teléfono") },
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = CafeSuave) },
+            shape = RoundedCornerShape(14.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Blanco,
+                unfocusedContainerColor = Blanco,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent
+            ),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-        ) { busqueda = it }
+        )
 
         Box(Modifier.weight(1f)) {
             if (!state.cargando && visibles.isEmpty()) {
@@ -90,12 +117,36 @@ fun ClientesScreen(
                     }
                 )
             }
-            LazyColumn(
-                contentPadding = PaddingValues(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(visibles, key = { it.id }) { cliente ->
-                    FilaCliente(cliente, Modifier.animateItem()) { abierto = cliente.id }
+            LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp)) {
+                if (visibles.isNotEmpty()) {
+                    item(key = "conteo") {
+                        Text(
+                            if (visibles.size == 1) "1 cliente" else "${visibles.size} clientes",
+                            fontSize = 12.sp,
+                            color = CafeSuave,
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
+                    }
+                }
+                grupos.forEach { (letra, lista) ->
+                    item(key = "letra$letra") {
+                        Text(
+                            letra,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Rojo,
+                            modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 5.dp)
+                        )
+                    }
+                    itemsIndexed(lista, key = { _, c -> c.id }) { i, cliente ->
+                        FilaCliente(
+                            cliente,
+                            primera = i == 0,
+                            ultima = i == lista.lastIndex,
+                            modifier = Modifier.animateItem(),
+                            onPedido = { onPedido(cliente.id) }
+                        ) { abierto = cliente.id }
+                    }
                 }
             }
         }
@@ -150,30 +201,51 @@ fun ClientesScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FilaCliente(cliente: Cliente, modifier: Modifier, onClick: () -> Unit) {
+private fun FilaCliente(
+    cliente: Cliente,
+    primera: Boolean,
+    ultima: Boolean,
+    modifier: Modifier,
+    onPedido: () -> Unit,
+    onClick: () -> Unit
+) {
     val suave = MaterialTheme.colorScheme.onSurfaceVariant
+    val arriba = if (primera) 16.dp else 0.dp
+    val abajo = if (ultima) 16.dp else 0.dp
     Surface(
         onClick = onClick,
         color = Blanco,
-        shape = RoundedCornerShape(14.dp),
-        shadowElevation = 2.dp,
+        shape = RoundedCornerShape(arriba, arriba, abajo, abajo),
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(40.dp).background(Amarillo, CircleShape),
-                contentAlignment = Alignment.Center
-            ) { Text(cliente.nombre.take(1).uppercase(), fontWeight = FontWeight.Bold) }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(cliente.nombre, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                if (cliente.telefono.isNotBlank()) {
-                    Text(cliente.telefono, fontSize = 12.sp, color = suave)
+        Column {
+            Row(
+                Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(cliente.nombre, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    if (cliente.telefono.isNotBlank()) {
+                        Text(cliente.telefono, fontSize = 12.sp, color = suave)
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFEAF3DF))
+                        .clickable(onClick = onPedido),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        "Nuevo pedido",
+                        Modifier.size(18.dp),
+                        tint = Color(0xFF4F7A1F)
+                    )
                 }
             }
-            Text("›", fontSize = 20.sp, color = suave)
+            if (!ultima) HorizontalDivider(color = GrisCalido)
         }
     }
 }

@@ -13,6 +13,12 @@ class AdminActivity : ComponentActivity() {
         setPantalla(bordeABorde = true) {
             AdminRaiz(
                 onSalir = { cerrarSesion() },
+                onModoRepartidor = {
+                    startActivity(
+                        Intent(this, RepartidorActivity::class.java)
+                            .putExtra(RepartidorActivity.MODO_ADMIN, true)
+                    )
+                },
                 onNuevoPedido = {
                     startActivity(Intent(this, NuevoPedidoActivity::class.java))
                 },

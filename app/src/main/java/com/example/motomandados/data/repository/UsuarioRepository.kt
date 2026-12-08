@@ -19,17 +19,22 @@ class UsuarioRepository(
     private val usuarios = db.collection("usuarios")
 
     fun cuentas(): Flow<List<Cuenta>> = callbackFlow {
-        val registro = usuarios.whereEqualTo("rol", Rol.REPARTIDOR.name)
+        // Repartidores, y el admin que activó el modo repartidor
+        val registro = usuarios.whereIn("rol", listOf(Rol.REPARTIDOR.name, Rol.ADMIN.name))
             .addSnapshotListener { resultado, error ->
                 if (error != null) close(error)
                 else if (resultado != null) trySend(
-                    resultado.documents.map {
+                    resultado.documents.filter {
+                        it.getString("rol") == Rol.REPARTIDOR.name || it.getBoolean("conRuta") == true
+                    }.map {
                         Cuenta(
                             id = it.id,
                             nombre = it.getString("nombre").orEmpty(),
                             usuario = it.getString("usuario").orEmpty(),
                             activo = it.getBoolean("activo") == true,
-                            telefono = it.getString("telefono").orEmpty()
+                            telefono = it.getString("telefono").orEmpty(),
+                            admin = it.getString("rol") == Rol.ADMIN.name,
+                            conRuta = it.getBoolean("conRuta") == true
                         )
                     }
                 )
@@ -86,11 +91,18 @@ class UsuarioRepository(
                     nombre = doc.getString("nombre").orEmpty(),
                     usuario = doc.getString("usuario").orEmpty(),
                     activo = doc.getBoolean("activo") == true,
-                    telefono = doc.getString("telefono").orEmpty()
+                    telefono = doc.getString("telefono").orEmpty(),
+                    admin = doc.getString("rol") == Rol.ADMIN.name,
+                    conRuta = doc.getBoolean("conRuta") == true
                 )
             )
         }
         awaitClose { registro.remove() }
+    }
+
+    // El admin aparece como repartidor asignable
+    fun activarRuta(uid: String) {
+        usuarios.document(uid).update("conRuta", true).addOnFailureListener { alFallar() }
     }
 
     private companion object {

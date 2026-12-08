@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.motomandados.ui.common.AppViewModelFactory
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.motomandados.ui.common.ConCerrarSesion
+import com.example.motomandados.ui.common.IconoEstadisticas
 import com.example.motomandados.ui.common.IconoLista
 import com.example.motomandados.ui.common.IconoPersonas
 import com.example.motomandados.ui.common.IconoReloj
@@ -41,6 +44,7 @@ private data class Destino(val titulo: String, val icono: ImageVector)
 @Composable
 fun AdminRaiz(
     onSalir: () -> Unit,
+    onModoRepartidor: () -> Unit,
     onNuevoPedido: () -> Unit,
     onEditar: (String) -> Unit,
     onPedidoCliente: (String) -> Unit
@@ -55,8 +59,17 @@ fun AdminRaiz(
         Destino("Pedidos", IconoLista),
         Destino("Historial", IconoReloj),
         Destino("Repartidores", IconoPersonas),
-        Destino("Clientes", IconoDirectorio)
+        Destino("Clientes", IconoDirectorio),
+        Destino("Estadísticas", IconoEstadisticas)
     )
+
+    // Con cinco pestañas, el texto se ajusta al ancho de la pantalla
+    val ancho = LocalConfiguration.current.screenWidthDp
+    val tamanoEtiqueta = when {
+        ancho < 340 -> 9.sp
+        ancho < 400 -> 10.sp
+        else -> 11.sp
+    }
 
     // Atrás regresa a Pedidos antes de salir
     BackHandler(enabled = pestana != 0) { pestana = 0 }
@@ -73,6 +86,7 @@ fun AdminRaiz(
                     0 -> AdminScreen(onNuevoPedido = onNuevoPedido, onEditar = onEditar)
                     1 -> HistorialScreen(historial)
                     2 -> RepartidoresScreen()
+                    4 -> EstadisticasScreen()
                     else -> ClientesScreen(onPedido = onPedidoCliente)
                 }
             }
@@ -84,6 +98,10 @@ fun AdminRaiz(
                 onSalir = {
                     verCuenta = false
                     onSalir()
+                },
+                onModoRepartidor = {
+                    verCuenta = false
+                    onModoRepartidor()
                 },
                 onCerrar = { verCuenta = false }
             )
@@ -102,7 +120,15 @@ fun AdminRaiz(
                             }
                         ) { Icon(destino.icono, destino.titulo) }
                     },
-                    label = { Text(destino.titulo, fontSize = 12.sp) },
+                    label = {
+                        Text(
+                            destino.titulo,
+                            fontSize = tamanoEtiqueta,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     colors = NavigationBarItemDefaults.colors(
                         indicatorColor = Amarillo,
                         selectedIconColor = Cafe,

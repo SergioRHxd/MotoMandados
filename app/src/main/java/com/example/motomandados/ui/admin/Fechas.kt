@@ -85,3 +85,32 @@ fun diaActual(): Flow<Long> = flow {
 }.distinctUntilChanged()
 
 fun Long.diaLargo(): String = SimpleDateFormat("EEEE d MMM", local).format(Date(this)).replace(".", "")
+
+// Primer día del mes de una fecha
+fun inicioDeMes(ms: Long): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = inicioDelDia(ms)
+    c.set(Calendar.DAY_OF_MONTH, 1)
+    return c.timeInMillis
+}
+
+fun sumarMeses(ms: Long, meses: Int): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = inicioDeMes(ms)
+    c.add(Calendar.MONTH, meses)
+    return c.timeInMillis
+}
+
+// Primer día de un mes dado (mes de 0 a 11)
+fun primerDia(anio: Int, mes: Int): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = 0
+    c.set(anio, mes, 1, 0, 0, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c.timeInMillis
+}
+
+fun Long.mesAnio(): String = SimpleDateFormat("MMMM yyyy", local).format(Date(this))
+    .replaceFirstChar { it.uppercase() }
+
+fun Long.nombreMes(): String = SimpleDateFormat("MMMM", local).format(Date(this))

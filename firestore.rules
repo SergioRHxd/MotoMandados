@@ -64,7 +64,7 @@ service cloud.firestore {
 
     // Corregir una compra ya entregada, mientras su caja siga abierta
     function correccion() {
-      return resource.data.estado == 'ENTREGADO'
+      return resource.data.estado in ['ENTREGADO', 'CANCELADO']
         && cambios().hasOnly(['compraPagada'])
         && request.resource.data.compraPagada is int
         && request.resource.data.compraPagada >= 0
@@ -80,7 +80,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['nombre', 'usuario', 'rol', 'activo', 'telefono']);
       allow update: if es('ADMIN')
         && resource.data.rol == 'REPARTIDOR'
-        && cambios().hasOnly(['activo', 'telefono']);
+        && cambios().hasOnly(['activo', 'telefono', 'nombre'])
+        && (!cambios().hasAny(['nombre'])
+          || (request.resource.data.nombre is string && request.resource.data.nombre.size() > 0));
+      // El admin edita su propio nombre y teléfono, activa su modo repartidor
+      // y registra o borra el token de su teléfono
+      allow update: if es('ADMIN')
+        && request.auth.uid == uid
+        && cambios().hasOnly(['nombre', 'telefono', 'conRuta', 'fcmToken'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && (!cambios().hasAny(['conRuta']) || request.resource.data.conRuta == true);
       // El repartidor solo registra o borra el token de su propio teléfono
       allow update: if es('REPARTIDOR')
         && request.auth.uid == uid
@@ -104,6 +114,23 @@ service cloud.firestore {
         && resource.data.abierta == true
         && cambios().hasOnly(
           ['aportes', 'gastos', 'abierta', 'cerradoEn', 'esperado', 'entregado', 'observaciones']);
+      allow delete: if false;
+    }
+
+    // Corte de cada día (id yyyyMMdd): solo el admin
+    match /cortes/{dia} {
+      allow read: if es('ADMIN');
+      allow create, update: if es('ADMIN')
+        && dia.matches('[0-9]{8}')
+        && request.resource.data.keys().hasOnly(
+          ['ganancia', 'gastos', 'envios', 'cobrado', 'efectivo', 'transferencia', 'cerradoEn'])
+        && request.resource.data.ganancia is int
+        && request.resource.data.gastos is int
+        && request.resource.data.envios is int
+        && request.resource.data.cobrado is int
+        && request.resource.data.efectivo is int
+        && request.resource.data.transferencia is int
+        && request.resource.data.cerradoEn == request.time;
       allow delete: if false;
     }
 

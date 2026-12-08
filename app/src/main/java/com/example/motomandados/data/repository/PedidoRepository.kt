@@ -83,9 +83,11 @@ class PedidoRepository(
     ) { it.aPedido() }
 
     fun repartidores(): Flow<List<Repartidor>> = observar(
-        db.collection("usuarios").whereEqualTo("rol", "REPARTIDOR")
+        db.collection("usuarios").whereIn("rol", listOf("REPARTIDOR", "ADMIN"))
     ) { doc ->
-        if (doc.getBoolean("activo") != true) null
+        // El admin cuenta solo si activó el modo repartidor
+        val reparte = doc.getString("rol") == "REPARTIDOR" || doc.getBoolean("conRuta") == true
+        if (doc.getBoolean("activo") != true || !reparte) null
         else Repartidor(
             doc.id,
             doc.getString("nombre").orEmpty(),
@@ -165,8 +167,9 @@ class PedidoRepository(
         ).vigilar()
     }
 
-    fun corregirCompra(pedidoId: String, importe: Long): Task<Void> =
+    fun corregirCompra(pedidoId: String, importe: Long) {
         pedidos.document(pedidoId).update("compraPagada", importe).vigilar()
+    }
 
     // ---------- Corte del día ----------
 

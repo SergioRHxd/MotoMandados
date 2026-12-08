@@ -6,5 +6,8 @@ data class Cuenta(
     val nombre: String,
     val usuario: String,
     val activo: Boolean,
-    val telefono: String = ""
+    val telefono: String = "",
+    // Admin que también reparte (modo repartidor)
+    val admin: Boolean = false,
+    val conRuta: Boolean = false
 )

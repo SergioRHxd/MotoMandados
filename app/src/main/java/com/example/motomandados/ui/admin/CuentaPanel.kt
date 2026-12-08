@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.motomandados.data.model.Cuenta
 import com.example.motomandados.ui.common.CampoSuave
+import com.example.motomandados.ui.common.IconoMoto
+import com.example.motomandados.ui.common.PildoraModo
 import com.example.motomandados.ui.theme.Amarillo
 import com.example.motomandados.ui.theme.Blanco
 import com.example.motomandados.ui.theme.CafeSuave
@@ -56,6 +58,7 @@ fun PanelCuenta(
     viewModel: CuentaViewModel,
     cuenta: Cuenta?,
     onSalir: () -> Unit,
+    onModoRepartidor: () -> Unit,
     onCerrar: () -> Unit
 ) {
     var nombre by rememberSaveable(cuenta?.id) { mutableStateOf(cuenta?.nombre.orEmpty()) }
@@ -90,7 +93,7 @@ fun PanelCuenta(
                         )
                     }
                 }
-                Column(Modifier.padding(start = 12.dp)) {
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(
                         cuenta?.nombre?.ifBlank { "Mi cuenta" } ?: "Mi cuenta",
                         fontSize = 22.sp,
@@ -101,6 +104,10 @@ fun PanelCuenta(
                         fontSize = 12.sp,
                         color = suave
                     )
+                }
+                PildoraModo("Modo repartidor", IconoMoto) {
+                    viewModel.activarRuta()
+                    onModoRepartidor()
                 }
             }
             CampoSuave(
